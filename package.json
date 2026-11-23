@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "collect": "tsx src/collect/run.ts",
     "trim": "tsx src/logs/cli.ts",
-    "excerpts": "tsx src/collect/excerpts.ts"
+    "excerpts": "tsx src/collect/excerpts.ts",
+    "evaluate": "tsx src/eval/run.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.6",

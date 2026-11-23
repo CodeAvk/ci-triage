@@ -1,6 +1,6 @@
 # PLAN.md
 
-Status as of 2026-11-21: research done; Gate 0 in progress. The label collector (`docs/DATA.md`), CI and the log trimmer (`docs/TRIM.md`) work; language is TypeScript.
+Status as of 2026-11-23: research done; Gate 0 nearly met (5th repo, log terms, Gemini limits open). Collector, trimmer, frozen excerpts and baselines work; keyword rules reach macro-F1 0.529 on dev (`docs/BASELINE.md`). Next: the Gemini classifier on dev.
 
 ## Phases
 1. **Research**: done (2026-11-19). See `PRODUCT_RESEARCH.md`.
@@ -24,5 +24,6 @@ Status as of 2026-11-21: research done; Gate 0 in progress. The label collector 
 - [ ] Add a fifth repository and a longer window, holding out whole repositories for evaluation.
 - [x] CI on every push: typecheck, tests, audit (2026-11-21).
 - [x] Log trimmer: cut a job log to the failing window deterministically (2026-11-21). Cause kept in 11 of 12 reviewed logs; the 12th has none.
-- [ ] Keyword baseline and metrics on the dev set.
+- [x] Frozen excerpts for all 273 labelled jobs; split by run (2026-11-23).
+- [x] Keyword baseline and metrics on the dev set (2026-11-23): always-real macro-F1 0.394, keyword rules 0.529 (flaky recall 0.174).
 - [ ] Gemini classifier with evidence check, dev set only, then a single held-out run.
