@@ -4,7 +4,7 @@
 
 A planned tool that reads a failed GitHub Actions job, decides whether the failure is **flaky** (a re-run would pass) or **real**, and quotes the log lines that support the decision, checked to exist. It is measured against simple non-AI baselines on public jobs labelled by GitHub re-runs, and the AI step is kept only if it wins.
 
-> **Status: Gate 1 (baselines).** Labelled data, log trimmer and non-AI baselines work; no AI classifier yet. This is a portfolio project; demand has not been validated.
+> **Status: Gate 1 (in progress).** On the dev split the Gemini classifier beats the keyword rules (macro-F1 0.582 vs 0.531) but not yet by the 10 points the gate requires. This is a portfolio project; demand has not been validated.
 
 ## Collect labelled jobs
 
@@ -35,6 +35,15 @@ npm run evaluate -- --split dev       # always-real and keyword-rule baselines, 
 
 On the dev split the keyword rules reach macro-F1 0.529 and catch only 17% of flaky failures: [docs/BASELINE.md](docs/BASELINE.md).
 
+## Classify with Gemini
+
+```
+npm run classify -- --split dev       # needs GEMINI_API_KEY; batches jobs, capped at 15 requests a day
+npm run evaluate -- --split dev       # now includes Gemini, scored on the same jobs as the baselines
+```
+
+Each decision cites log lines, and a citation not found in the excerpt makes the decision "unsure". First result and what went wrong: [docs/GEMINI.md](docs/GEMINI.md).
+
 ## Documents
 
 - [PRODUCT_RESEARCH.md](PRODUCT_RESEARCH.md): the idea, how labels are obtained, prior research, competitors, the free-tier terms and risks
@@ -43,3 +52,4 @@ On the dev split the keyword rules reach macro-F1 0.529 and catch only 17% of fl
 - [docs/DATA.md](docs/DATA.md): how failed jobs are labelled, and the first collection
 - [docs/TRIM.md](docs/TRIM.md): the log trimmer and what a review of 12 logs showed
 - [docs/BASELINE.md](docs/BASELINE.md): the non-AI baselines and the bar the AI must clear
+- [docs/GEMINI.md](docs/GEMINI.md): the Gemini classifier, the measured free tier, and the first dev result

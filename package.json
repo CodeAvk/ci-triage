@@ -13,7 +13,8 @@
     "collect": "tsx src/collect/run.ts",
     "trim": "tsx src/logs/cli.ts",
     "excerpts": "tsx src/collect/excerpts.ts",
-    "evaluate": "tsx src/eval/run.ts"
+    "evaluate": "tsx src/eval/run.ts",
+    "classify": "tsx src/classify/run.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.6",

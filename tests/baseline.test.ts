@@ -89,7 +89,7 @@ describe("evaluate", () => {
   });
 
   it("refuses the held-out split unless it is confirmed as the single Gate 1 run", () => {
-    expect(parseEvalArgs([])).toEqual({ split: "dev", excerpts: "data/excerpts", showErrors: 0 });
+    expect(parseEvalArgs([])).toEqual({ split: "dev", excerpts: "data/excerpts", showErrors: 0, model: "gemini-2.5-flash-lite" });
     expect(() => parseEvalArgs(["--split", "heldout"])).toThrow(/once/);
     expect(parseEvalArgs(["--split", "heldout", "--heldout-once"]).split).toBe("heldout");
     expect(() => parseEvalArgs(["--split", "test"])).toThrow(/dev or heldout/);

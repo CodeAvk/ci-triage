@@ -4,18 +4,24 @@
  * Usage: npm run evaluate -- [--split dev] [--excerpts data/excerpts] [--show-errors 10]
  *        npm run evaluate -- --split heldout --heldout-once   (Gate 1: run once, then never tune again)
  *
- * Prints overall and per-repository scores for "always real" and the keyword rules, and writes the
- * report to data/eval/<split>-baselines.json.
+ * Prints overall and per-repository scores for "always real", the keyword rules and, when
+ * `npm run classify` has answered jobs of this split, Gemini. All methods are scored on the same
+ * jobs: if Gemini has answered only some, every method is scored on that subset and the line says so.
+ * Writes the report to data/eval/<split>-report.json.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { alwaysReal, classifyByRules, type Decision, type Label } from "../baseline/rules.js";
+import { cacheFile } from "../classify/run.js";
+import { ResultCache, toDecision } from "../classify/gemini.js";
 import { readExcerpts, type JobExcerpt } from "../collect/excerpts.js";
+import { DEFAULT_MODEL } from "../gemini/client.js";
 import { score, splitOf, type Scores, type Split } from "./metrics.js";
 
 export interface EvalArgs {
   split: Split;
   excerpts: string;
   showErrors: number;
+  model: string;
 }
 
 export function parseEvalArgs(argv: string[]): EvalArgs {
@@ -26,7 +32,7 @@ export function parseEvalArgs(argv: string[]): EvalArgs {
     throw new Error("the held-out split is scored once, for Gate 1; add --heldout-once to confirm");
   }
   const showErrors = Number(get("--show-errors") ?? "0");
-  return { split, excerpts: get("--excerpts") ?? "data/excerpts", showErrors };
+  return { split, excerpts: get("--excerpts") ?? "data/excerpts", showErrors, model: get("--model") ?? DEFAULT_MODEL };
 }
 
 export const BASELINES: Record<string, (e: JobExcerpt) => Decision> = {
@@ -63,26 +69,42 @@ if (/eval[\\/]run\.ts$/.test(process.argv[1] ?? "")) {
   try {
     const args = parseEvalArgs(process.argv.slice(2));
     const all = readExcerpts(args.excerpts);
-    const jobs = all.filter((j) => splitOf(j.repo, j.runId) === args.split);
+    const inSplit = all.filter((j) => splitOf(j.repo, j.runId) === args.split);
+    const cache = new ResultCache(cacheFile(args.model));
+    const answered = inSplit.filter((j) => cache.get(args.model, j));
+    const methods: Record<string, (e: JobExcerpt) => Decision> = { ...BASELINES };
+    let jobs = inSplit;
+    if (answered.length > 0) {
+      methods[`gemini (${args.model})`] = (e) => toDecision(cache.get(args.model, e)!, e);
+      if (answered.length < inSplit.length) {
+        console.log(`Gemini has answered ${answered.length} of ${inSplit.length} ${args.split} jobs: every method below is scored on those ${answered.length}.`);
+        jobs = answered;
+      }
+      const verified = jobs.filter((j) => toDecision(cache.get(args.model, j)!, j).verified).length;
+      console.log(`Gemini evidence found in the excerpt: ${verified} of ${jobs.length} (${((100 * verified) / jobs.length).toFixed(1)}%)`);
+    }
     const count = (l: Label) => jobs.filter((j) => j.label === l).length;
     console.log(`${args.split}: ${jobs.length} jobs (${count("flaky")} flaky, ${count("real")} real) ` +
       `from ${new Set(jobs.map((j) => `${j.repo}#${j.runId}`)).size} runs; ${all.length} excerpts in total\n`);
     const report: Record<string, BaselineResult> = {};
-    for (const [name, classify] of Object.entries(BASELINES)) {
+    for (const [name, classify] of Object.entries(methods)) {
       const r = (report[name] = evaluate(jobs, classify));
       console.log(formatScores(name, r.overall));
       for (const [repo, s] of Object.entries(r.byRepo)) console.log(formatScores(`  ${repo}`, s));
       console.log("");
     }
     if (args.showErrors > 0) {
-      const wrong = report["keyword rules"]!.decisions.filter((d) => d.label !== d.predicted);
-      console.log(`keyword rules, first ${Math.min(args.showErrors, wrong.length)} of ${wrong.length} mistakes:`);
-      for (const d of wrong.slice(0, args.showErrors)) {
-        console.log(`  ${d.label} -> ${d.predicted} ${d.repo} ${d.jobName.slice(0, 50)} | ${d.rule ?? "no rule"} | ${(d.evidence ?? "").slice(0, 120)}`);
+      for (const name of Object.keys(methods).filter((n) => n !== "always real")) {
+        const wrong = report[name]!.decisions.filter((d) => d.label !== d.predicted);
+        console.log(`${name}, first ${Math.min(args.showErrors, wrong.length)} of ${wrong.length} mistakes:`);
+        for (const d of wrong.slice(0, args.showErrors)) {
+          console.log(`  ${d.label} -> ${d.predicted} ${d.repo} ${d.jobName.slice(0, 50)} | ${d.rule ?? "no rule"} | ${(d.evidence ?? "").slice(0, 120)}`);
+        }
+        console.log("");
       }
     }
     mkdirSync("data/eval", { recursive: true });
-    writeFileSync(`data/eval/${args.split}-baselines.json`, JSON.stringify(report, null, 2));
+    writeFileSync(`data/eval/${args.split}-report.json`, JSON.stringify(report, null, 2));
   } catch (err) {
     console.error(String(err));
     process.exit(1);

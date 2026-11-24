@@ -1,6 +1,6 @@
 # PLAN.md
 
-Status as of 2026-11-23: research done; Gate 0 nearly met (5th repo, log terms, Gemini limits open). Collector, trimmer, frozen excerpts and baselines work; keyword rules reach macro-F1 0.529 on dev (`docs/BASELINE.md`). Next: the Gemini classifier on dev.
+Status as of 2026-11-24: Gate 1 in progress. Gemini prompt v1 on dev reaches macro-F1 0.582 against the keyword rules' 0.531: better, but short of the 10-point bar, and 94.4% of citations verified (bar 95%). See `docs/GEMINI.md`. Next: prompt v2 on dev.
 
 ## Phases
 1. **Research**: done (2026-11-19). See `PRODUCT_RESEARCH.md`.
@@ -26,4 +26,6 @@ Status as of 2026-11-23: research done; Gate 0 nearly met (5th repo, log terms, 
 - [x] Log trimmer: cut a job log to the failing window deterministically (2026-11-21). Cause kept in 11 of 12 reviewed logs; the 12th has none.
 - [x] Frozen excerpts for all 273 labelled jobs; split by run (2026-11-23).
 - [x] Keyword baseline and metrics on the dev set (2026-11-23): always-real macro-F1 0.394, keyword rules 0.529 (flaky recall 0.174).
-- [ ] Gemini classifier with evidence check, dev set only, then a single held-out run.
+- [x] Gemini classifier with evidence check, dev set (2026-11-24): prompt v1 macro-F1 0.582 vs rules 0.531; not enough yet.
+- [ ] Prompt v2 on dev: job-scoped line ids, clearer flaky definition, batch size; then gemini-3.5-flash-lite.
+- [ ] Single held-out run (Gate 1).

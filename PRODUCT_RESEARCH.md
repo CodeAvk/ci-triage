@@ -77,7 +77,7 @@ The AI step has to beat both on held-out jobs, mainly on the cases the rules can
 The docs moved from ai.google.dev to aistudio.google.com/docs (301 redirects).
 
 - `gemini-2.5-flash-lite`: not deprecated, "served until further notice"; input limit 1,048,576 tokens. `gemini-3.5-flash-lite`: stable since 2026-07-21, free of charge on the free tier, same input limit. `gemini-2.5-flash` shuts down 2026-12-01. Source: aistudio.google.com/docs/models and /docs/deprecations.
-- Free-tier text-model rate limits are **not published**; the docs point to AI Studio. In rag-gate this account measured about 20 requests a day for `gemini-2.5-flash-lite` (an earlier measurement, not re-checked). The owner should read the live numbers for `gemini-3.5-flash-lite` in AI Studio.
+- Free-tier text-model rate limits are **not published**; the docs point to AI Studio. Measured 2026-11-24: `gemini-2.5-flash-lite` returned 429 after 13 quick requests, naming a limit of **10 requests per minute** on the free tier. In rag-gate this account measured about 20 requests a day for `gemini-2.5-flash-lite` (an earlier measurement, not re-checked). The owner should read the live numbers for `gemini-3.5-flash-lite` in AI Studio.
 - Free-tier content is "used to improve our products". Public CI logs from public repositories are already public, so this is acceptable; no private logs are ever sent.
 - Consequence: with roughly 20 requests a day, classifying one job per request is too slow. The design has to trim each log to the failing window and batch several jobs per request, and every result has to be cached.
 
