@@ -1,7 +1,7 @@
 /**
  * Ask Gemini about the jobs of one split, within the daily request cap.
  *
- * Usage: npm run classify -- [--split dev] [--model gemini-2.5-flash-lite] [--batch 10] [--cap 15]
+ * Usage: npm run classify -- [--split dev] [--model gemini-2.5-flash-lite] [--prompt v2] [--batch 10] [--cap 15]
  *
  * Cached jobs cost nothing; a run that hits the cap or a temporary API error stops cleanly, and the
  * same command finishes the rest on a later day. Scores come from `npm run evaluate`.
@@ -10,11 +10,12 @@
 import { readExcerpts } from "../collect/excerpts.js";
 import { splitOf, type Split } from "../eval/metrics.js";
 import { DEFAULT_DAILY_CAP, DEFAULT_MODEL, generateJson, loadGeminiKey, UsageCounter } from "../gemini/client.js";
-import { classifyJobs, ResultCache, type ModelResult } from "./gemini.js";
+import { classifyJobs, PROMPT_VERSION, PROMPTS, ResultCache, type Generate, type PromptVersionId } from "./gemini.js";
 
 export interface ClassifyArgs {
   split: Split;
   model: string;
+  prompt: PromptVersionId;
   batch: number;
   cap: number;
   excerpts: string;
@@ -31,7 +32,9 @@ export function parseClassifyArgs(argv: string[]): ClassifyArgs {
   const cap = Number(get("--cap") ?? String(DEFAULT_DAILY_CAP));
   if (!Number.isInteger(batch) || batch < 1 || batch > 25) throw new Error(`--batch must be 1..25: ${batch}`);
   if (!Number.isInteger(cap) || cap < 1 || cap > 20) throw new Error(`--cap must be 1..20: ${cap}`);
-  return { split, model: get("--model") ?? DEFAULT_MODEL, batch, cap, excerpts: get("--excerpts") ?? "data/excerpts" };
+  const prompt = (get("--prompt") ?? PROMPT_VERSION) as PromptVersionId;
+  if (!(prompt in PROMPTS)) throw new Error(`--prompt must be one of ${Object.keys(PROMPTS).join(", ")}: ${prompt}`);
+  return { split, model: get("--model") ?? DEFAULT_MODEL, prompt, batch, cap, excerpts: get("--excerpts") ?? "data/excerpts" };
 }
 
 export const cacheFile = (model: string) => `data/gemini/results-${model}.json`;
@@ -43,12 +46,13 @@ if (/classify[\\/]run\.ts$/.test(process.argv[1] ?? "")) {
     const usage = new UsageCounter(`data/usage/generate-${args.model}.json`, args.cap);
     const cache = new ResultCache(cacheFile(args.model));
     const apiKey = loadGeminiKey();
-    const before = jobs.filter((j) => cache.get(args.model, j)).length;
-    console.log(`${args.split}: ${jobs.length} jobs, ${before} already answered; ${usage.left()} requests left today`);
+    const before = jobs.filter((j) => cache.get(args.model, j, args.prompt)).length;
+    console.log(`${args.split}, prompt ${args.prompt}: ${jobs.length} jobs, ${before} already answered; ${usage.left()} requests left today`);
     const run = await classifyJobs(jobs, args.model, cache,
-      (prompt, schema) => generateJson<{ results: ModelResult[] }>(prompt, schema, { model: args.model, apiKey, usage }), args.batch,
-      () => new Promise((r) => setTimeout(r, 7000))); // the free tier allows 10 requests a minute (measured 2026-11-24)
-    const after = jobs.filter((j) => cache.get(args.model, j)).length;
+      (prompt, schema) => generateJson<Awaited<ReturnType<Generate>>>(prompt, schema, { model: args.model, apiKey, usage }), args.batch,
+      () => new Promise((r) => setTimeout(r, 7000)), // the free tier allows 10 requests a minute (measured 2026-11-24)
+      PROMPTS[args.prompt]);
+    const after = jobs.filter((j) => cache.get(args.model, j, args.prompt)).length;
     if (run.unanswered.length) console.log(`no usable answer for: ${run.unanswered.join(", ")}`);
     console.log(`asked ${run.asked}, answered ${run.answered}, requests ${run.requests}; ` +
       `now ${after} of ${jobs.length} answered${run.stopped ? `; stopped: ${run.stopped}` : ""}`);

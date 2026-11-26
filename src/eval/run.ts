@@ -12,7 +12,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { alwaysReal, classifyByRules, type Decision, type Label } from "../baseline/rules.js";
 import { cacheFile } from "../classify/run.js";
-import { ResultCache, toDecision } from "../classify/gemini.js";
+import { PROMPTS, ResultCache, toDecision, type PromptVersionId } from "../classify/gemini.js";
 import { readExcerpts, type JobExcerpt } from "../collect/excerpts.js";
 import { DEFAULT_MODEL } from "../gemini/client.js";
 import { score, splitOf, type Scores, type Split } from "./metrics.js";
@@ -71,17 +71,17 @@ if (/eval[\\/]run\.ts$/.test(process.argv[1] ?? "")) {
     const all = readExcerpts(args.excerpts);
     const inSplit = all.filter((j) => splitOf(j.repo, j.runId) === args.split);
     const cache = new ResultCache(cacheFile(args.model));
-    const answered = inSplit.filter((j) => cache.get(args.model, j));
+    // Every prompt version with answers in this split is scored, all on the jobs every version answered.
+    const versions = (Object.keys(PROMPTS) as PromptVersionId[]).filter((v) => inSplit.some((j) => cache.get(args.model, j, v)));
     const methods: Record<string, (e: JobExcerpt) => Decision> = { ...BASELINES };
-    let jobs = inSplit;
-    if (answered.length > 0) {
-      methods[`gemini (${args.model})`] = (e) => toDecision(cache.get(args.model, e)!, e);
-      if (answered.length < inSplit.length) {
-        console.log(`Gemini has answered ${answered.length} of ${inSplit.length} ${args.split} jobs: every method below is scored on those ${answered.length}.`);
-        jobs = answered;
-      }
-      const verified = jobs.filter((j) => toDecision(cache.get(args.model, j)!, j).verified).length;
-      console.log(`Gemini evidence found in the excerpt: ${verified} of ${jobs.length} (${((100 * verified) / jobs.length).toFixed(1)}%)`);
+    const jobs = inSplit.filter((j) => versions.every((v) => cache.get(args.model, j, v)));
+    if (jobs.length < inSplit.length) {
+      console.log(`Gemini (prompt ${versions.join(" and ")}) has answered ${jobs.length} of ${inSplit.length} ${args.split} jobs: every method below is scored on those ${jobs.length}.`);
+    }
+    for (const v of versions) {
+      methods[`gemini (${args.model}, ${v})`] = (e) => toDecision(cache.get(args.model, e, v)!, e);
+      const verified = jobs.filter((j) => toDecision(cache.get(args.model, j, v)!, j).verified).length;
+      console.log(`Gemini ${v} evidence found in the excerpt: ${verified} of ${jobs.length} (${((100 * verified) / jobs.length).toFixed(1)}%)`);
     }
     const count = (l: Label) => jobs.filter((j) => j.label === l).length;
     console.log(`${args.split}: ${jobs.length} jobs (${count("flaky")} flaky, ${count("real")} real) ` +

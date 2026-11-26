@@ -36,6 +36,27 @@ Per repository, Gemini macro-F1 (dev): pytorch/pytorch 0.648 (rules 0.696), verc
 - **Correlated failures look like real ones.** A group of next.js `create-next-app` test shards failed with `EPERM` or "Could not locate an example" and passed on re-run. Each looks like a genuine test failure; only seen together do they look like a shared infrastructure problem.
 - **Some labels are arguable**, as noted in `docs/TRIM.md`: a `[no-ci]` title check labelled flaky in one run (it passed after the title changed between attempts) is a policy check, and the model reasonably called it real.
 
+## Prompt v2 on dev (2026-11-26)
+
+v2 was written after reading the v1 mistakes above, so its dev scores are optimistic; only the held-out split can confirm a gain. Changes:
+
+- **Job-scoped citations.** Each job in a request gets a tag (J1, J2, ...) and every excerpt line is shown as `J3-L150: ...`. The model cites `"J3-L150"`, and a citation with another job's tag fails the evidence check. The reply's id is the tag too.
+- **A sharper flaky definition**, listing the cases v1 got wrong: test or step timeouts, HTTP 404/5xx from registries and download hosts, killed processes, file-lock and permission errors on temporary files, logs that stop without an error.
+
+Same model, same 15-job batches, same 196 jobs. v1 stays in the code (`--prompt v1`), and `npm run evaluate` scores every prompt version that has answers.
+
+| Method | Accuracy | Macro-F1 | Flaky precision | Flaky recall | Citations verified |
+|---|---|---|---|---|---|
+| Keyword rules | 0.673 | 0.531 | 0.600 | 0.176 | – |
+| Gemini, prompt v1 | 0.704 | **0.582** | 0.727 | **0.235** | 94.4% |
+| Gemini, prompt v2 | 0.694 | 0.545 | **0.750** | 0.176 | **99.5%** |
+
+Per repository, macro-F1: pytorch/pytorch 0.868 (v1 0.648, rules 0.696); vercel/next.js 0.295 (v1 0.453, rules 0.370). On next.js v2 called no job flaky at all.
+
+**Verdict: the citation fix worked, the label did not get better.** Job-scoped ids took verified citations from 94.4% to 99.5%, above the 95% bar. Macro-F1 fell 3.7 points overall: a large gain on pytorch was cancelled by next.js.
+
+**Why next.js collapsed: the label contradicts the model's own category.** In 16 of 196 v2 answers the category is a flaky one (network, download, timeout, runner, ...) but the label is "real"; 15 of those jobs are really flaky. Examples: an npm registry `404 Not Found` filed under "download", and `Exceeded timeout of 60000 ms` filed under "timeout", both labelled real. v1 never did this (0 of 196). Taking the label from the category instead would give macro-F1 0.673 on dev, but that rule was found by looking at these dev answers, so it is a hypothesis to test, not a result.
+
 ## Next
 
-Prompt v2 on dev: job-scoped line ids, a clearer flaky definition with the timeout and registry cases, and a comparison of batch sizes; then `gemini-3.5-flash-lite`. Each change is measured on dev and recorded here. The held-out split is scored once, at the end.
+Prompt v3: ask for the category first and derive the label from it deterministically, so the two cannot disagree; keep the job-scoped citations. Then the batch-size comparison and `gemini-3.5-flash-lite`. The held-out split is scored once, at the end.

@@ -1,6 +1,6 @@
 # PLAN.md
 
-Status as of 2026-11-24: Gate 1 in progress. Gemini prompt v1 on dev reaches macro-F1 0.582 against the keyword rules' 0.531: better, but short of the 10-point bar, and 94.4% of citations verified (bar 95%). See `docs/GEMINI.md`. Next: prompt v2 on dev.
+Status as of 2026-11-26: Gate 1 in progress. On dev, Gemini prompt v1 reaches macro-F1 0.582 and v2 0.545, against the keyword rules' 0.531; the bar is +10 points. v2's job-scoped citations lifted verified evidence to 99.5% (bar 95%), but its labels contradict its own categories on 16 jobs. See `docs/GEMINI.md`. Next: prompt v3, label derived from the category.
 
 ## Phases
 1. **Research**: done (2026-11-19). See `PRODUCT_RESEARCH.md`.
@@ -27,5 +27,6 @@ Status as of 2026-11-24: Gate 1 in progress. Gemini prompt v1 on dev reaches mac
 - [x] Frozen excerpts for all 273 labelled jobs; split by run (2026-11-23).
 - [x] Keyword baseline and metrics on the dev set (2026-11-23): always-real macro-F1 0.394, keyword rules 0.529 (flaky recall 0.174).
 - [x] Gemini classifier with evidence check, dev set (2026-11-24): prompt v1 macro-F1 0.582 vs rules 0.531; not enough yet.
-- [ ] Prompt v2 on dev: job-scoped line ids, clearer flaky definition, batch size; then gemini-3.5-flash-lite.
+- [x] Prompt v2 on dev (2026-11-26): citations verified 99.5%, but macro-F1 0.545; label contradicts category on 16 jobs.
+- [ ] Prompt v3 on dev: category first, label derived from it; then batch size and gemini-3.5-flash-lite.
 - [ ] Single held-out run (Gate 1).

@@ -18,7 +18,9 @@ import type { JobExcerpt } from "../collect/excerpts.js";
 import { DailyCapError, GeminiHttpError } from "../gemini/client.js";
 import { renderExcerpt } from "../logs/trim.js";
 
-export const PROMPT_VERSION = "v1";
+/** The prompt used by default; older versions stay so their cached answers can still be scored. */
+export const PROMPT_VERSION = "v2";
+export type PromptVersionId = "v1" | "v2";
 
 export const CATEGORIES = [
   "network", "upstream-service", "download", "runner", "timeout", "flaky-test",
@@ -29,8 +31,9 @@ export interface ModelResult {
   id: string;
   label: Label;
   category: string;
-  evidence: number[];
+  evidence: number[]; // line numbers in this job's excerpt; 0 marks a citation that is not this job's
   reason: string;
+  cited?: string[]; // v2: the citations exactly as the model wrote them, kept for audit
 }
 
 export const RESULT_SCHEMA = {
@@ -54,7 +57,20 @@ export const RESULT_SCHEMA = {
   required: ["results"],
 };
 
-const INSTRUCTIONS = `You triage failed GitHub Actions jobs from public open-source repositories.
+export const RESULT_SCHEMA_V2 = {
+  ...RESULT_SCHEMA,
+  properties: {
+    results: {
+      ...RESULT_SCHEMA.properties.results,
+      items: {
+        ...RESULT_SCHEMA.properties.results.items,
+        properties: { ...RESULT_SCHEMA.properties.results.items.properties, evidence: { type: "ARRAY", items: { type: "STRING" } } },
+      },
+    },
+  },
+};
+
+const INSTRUCTIONS_V1 = `You triage failed GitHub Actions jobs from public open-source repositories.
 
 For each job below, decide:
 - "flaky": the failure would most likely go away if the same job were re-run on the same commit with no code change. Typical causes: network or upstream service outages, rate limits, failed downloads, timeouts, out-of-memory or lost runners, race conditions, nondeterministic or order-dependent tests, build caches or test infrastructure misbehaving.
@@ -71,6 +87,7 @@ export function jobId(j: Pick<JobExcerpt, "repo" | "jobId">): string {
   return `${j.repo}#${j.jobId}`;
 }
 
+/** v1 prompt: jobs named by "repo#jobId", lines by plain "L<n>". */
 export function buildPrompt(jobs: JobExcerpt[]): string {
   const blocks = jobs.map((j) => [
     `=== Job ${jobId(j)}`,
@@ -80,7 +97,52 @@ export function buildPrompt(jobs: JobExcerpt[]): string {
     `Failing step: ${j.excerpt.failingStep ?? "unknown"}`,
     renderExcerpt(j.excerpt),
   ].join("\n"));
-  return `${INSTRUCTIONS}\n\n${blocks.join("\n\n")}`;
+  return `${INSTRUCTIONS_V1}\n\n${blocks.join("\n\n")}`;
+}
+
+/*
+ * v2, written after reading the v1 mistakes on dev (docs/GEMINI.md), so dev scores for v2 are
+ * optimistic; the held-out split is the honest test.
+ * - With 14 to 20 jobs per request, v1 cited line numbers that belonged to other jobs. In v2 every
+ *   line carries its job's short tag ("J3-L150"), and a citation with another job's tag fails the check.
+ * - v1 called some clear flakes real (a test timeout, an npm registry 404). v2 spells those cases out.
+ */
+const INSTRUCTIONS_V2 = `You triage failed GitHub Actions jobs from public open-source repositories.
+
+For each job below, decide whether re-running the same job on the same commit, with no code change, would most likely pass.
+- "flaky": a re-run would most likely pass. The failure comes from the environment or from chance, not from the code under test. Count these as flaky:
+  - network errors (ECONNRESET, ETIMEDOUT, DNS failures, "socket hang up", TLS errors) and rate limits (HTTP 429);
+  - HTTP 404, 5xx or other errors from package registries, download hosts, container registries or other external services during setup, install or download steps;
+  - timeouts: a test or step that exceeded its time limit ("Exceeded timeout", "timed out", "deadline exceeded"), unless the excerpt shows the code hanging the same way every time;
+  - runner problems: lost runner, out of memory, killed process (exit code 137 or 143), no space left on device, file locks or permission errors on temporary files (EPERM, EBUSY);
+  - tests whose failure depends on timing, ordering, ports or shared state, and test infrastructure that crashed;
+  - a log that stops without any error: it was most likely cut off by a runner problem.
+- "real": a re-run would fail again. Compile, type or lint errors; test assertions that fail because of the code under test; missing files or symbols; configuration or policy checks that the commit does not satisfy.
+
+Rules:
+- Use only the job's metadata and excerpt. Each job has a short tag like J3. Its lines are shown as "J3-L<number>: <text>"; "… N lines skipped" marks removed lines.
+- In "evidence", give 1 to 3 citations exactly as written before the colon, for example "J3-L150". Cite only lines of the job you are answering about.
+- If the excerpt gives no clear sign, still choose the more likely label and say so in "reason".
+- "reason" is one short sentence.
+- Return one result per job, with "id" set to the job's tag (for example "J3").`;
+
+/** v2 prompt: each job gets a tag J1..Jn for this request, and every excerpt line is prefixed with it. */
+export function buildPromptV2(jobs: JobExcerpt[]): string {
+  const blocks = jobs.map((j, k) => [
+    `=== J${k + 1}: ${jobId(j)}`,
+    `Repository: ${j.repo}`,
+    `Workflow: ${j.workflow}`,
+    `Job: ${j.jobName}`,
+    `Failing step: ${j.excerpt.failingStep ?? "unknown"}`,
+    renderExcerpt(j.excerpt).replace(/^L(\d+): /gm, `J${k + 1}-L$1: `),
+  ].join("\n"));
+  return `${INSTRUCTIONS_V2}\n\n${blocks.join("\n\n")}`;
+}
+
+/** A v2 citation as a line number, or 0 (never a shown line) when it is malformed or names another job. */
+export function parseCitation(c: string, tag: string): number {
+  const m = /^(J\d+)-L(\d+)$/.exec(c.trim());
+  return m && m[1] === tag ? Number(m[2]) : 0;
 }
 
 /** True when the result cites at least one line, and every cited line is in the excerpt. */
@@ -113,20 +175,47 @@ export class ResultCache {
   constructor(private readonly file: string) {
     if (existsSync(file)) this.data = JSON.parse(readFileSync(file, "utf8")) as Record<string, ModelResult>;
   }
-  static key(model: string, j: JobExcerpt): string {
-    return createHash("sha256").update(`${model}\n${PROMPT_VERSION}\n${jobId(j)}\n${renderExcerpt(j.excerpt)}`).digest("hex");
+  static key(model: string, j: JobExcerpt, version: PromptVersionId = PROMPT_VERSION): string {
+    return createHash("sha256").update(`${model}\n${version}\n${jobId(j)}\n${renderExcerpt(j.excerpt)}`).digest("hex");
   }
-  get(model: string, j: JobExcerpt): ModelResult | undefined {
-    return this.data[ResultCache.key(model, j)];
+  get(model: string, j: JobExcerpt, version: PromptVersionId = PROMPT_VERSION): ModelResult | undefined {
+    return this.data[ResultCache.key(model, j, version)];
   }
-  set(model: string, j: JobExcerpt, r: ModelResult): void {
-    this.data[ResultCache.key(model, j)] = r;
+  set(model: string, j: JobExcerpt, r: ModelResult, version: PromptVersionId = PROMPT_VERSION): void {
+    this.data[ResultCache.key(model, j, version)] = r;
     mkdirSync(dirname(this.file), { recursive: true });
     writeFileSync(this.file, JSON.stringify(this.data, null, 1));
   }
 }
 
-export type Generate = (prompt: string, schema: object) => Promise<{ results: ModelResult[] }>;
+/** How one prompt version builds a request and maps the reply back to jobs. */
+export interface PromptVersion {
+  id: PromptVersionId;
+  schema: object;
+  build(jobs: JobExcerpt[]): string;
+  /** The id the reply uses for the k-th job of the request. */
+  replyId(j: JobExcerpt, k: number): string;
+  /** The reply's evidence as line numbers, or null if it is not the expected shape. */
+  evidence(raw: unknown, k: number): { evidence: number[]; cited?: string[] } | null;
+}
+
+export const PROMPTS: Record<PromptVersionId, PromptVersion> = {
+  v1: {
+    id: "v1", schema: RESULT_SCHEMA, build: buildPrompt,
+    replyId: (j) => jobId(j),
+    evidence: (raw) => (Array.isArray(raw) && raw.every((n) => typeof n === "number") ? { evidence: raw as number[] } : null),
+  },
+  v2: {
+    id: "v2", schema: RESULT_SCHEMA_V2, build: buildPromptV2,
+    replyId: (_j, k) => `J${k + 1}`,
+    evidence: (raw, k) => (Array.isArray(raw) && raw.every((c) => typeof c === "string")
+      ? { evidence: (raw as string[]).map((c) => parseCitation(c, `J${k + 1}`)), cited: raw as string[] }
+      : null),
+  },
+};
+
+/** The raw reply; evidence is numbers (v1) or citation strings (v2) until mapped. */
+export type Generate = (prompt: string, schema: object) => Promise<{ results: (Omit<ModelResult, "evidence"> & { evidence: unknown })[] }>;
 
 export interface ClassifyRun {
   asked: number; // jobs sent in this run
@@ -145,16 +234,17 @@ export function stopsRun(err: unknown): boolean {
 export async function classifyJobs(
   jobs: JobExcerpt[], model: string, cache: ResultCache, generate: Generate, batch = 10,
   pause: () => Promise<void> = async () => undefined, // between requests: the free tier allows 10 a minute
+  prompt: PromptVersion = PROMPTS[PROMPT_VERSION],
 ): Promise<ClassifyRun> {
-  const todo = jobs.filter((j) => !cache.get(model, j));
+  const todo = jobs.filter((j) => !cache.get(model, j, prompt.id));
   const run: ClassifyRun = { asked: 0, unanswered: [], answered: 0, requests: 0, stopped: null };
   for (let i = 0; i < todo.length; i += batch) {
     if (i > 0) await pause();
     const chunk = todo.slice(i, i + batch);
-    let reply: { results: ModelResult[] };
+    let reply: Awaited<ReturnType<Generate>>;
     try {
       run.requests++;
-      reply = await generate(buildPrompt(chunk), RESULT_SCHEMA);
+      reply = await generate(prompt.build(chunk), prompt.schema);
     } catch (err) {
       if (!stopsRun(err)) throw err;
       run.requests -= err instanceof DailyCapError ? 1 : 0; // the cap is checked before sending
@@ -163,10 +253,11 @@ export async function classifyJobs(
     }
     run.asked += chunk.length;
     const byId = new Map(reply.results.map((r) => [r.id, r]));
-    for (const j of chunk) {
-      const r = byId.get(jobId(j));
-      if (r && (r.label === "flaky" || r.label === "real") && Array.isArray(r.evidence)) {
-        cache.set(model, j, r);
+    for (const [k, j] of chunk.entries()) {
+      const r = byId.get(prompt.replyId(j, k));
+      const ev = r ? prompt.evidence(r.evidence, k) : null;
+      if (r && ev && (r.label === "flaky" || r.label === "real")) {
+        cache.set(model, j, { id: jobId(j), label: r.label, category: r.category, reason: r.reason, ...ev }, prompt.id);
         run.answered++;
       } else {
         run.unanswered.push(jobId(j));

@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  buildPrompt, classifyJobs, jobId, ResultCache, stopsRun, toDecision, verifyEvidence, type ModelResult,
+  buildPrompt, buildPromptV2, classifyJobs, jobId, parseCitation, PROMPTS, ResultCache, stopsRun, toDecision, verifyEvidence,
+  type ModelResult,
 } from "../src/classify/gemini.js";
 import { parseClassifyArgs } from "../src/classify/run.js";
 import type { JobExcerpt } from "../src/collect/excerpts.js";
@@ -33,6 +34,41 @@ describe("prompt", () => {
     expect(p).toContain("L150: Error: read ECONNRESET");
     expect(p).toContain("… 139 lines skipped");
     expect(p).not.toMatch(/2:success|1:failure|"label"|label: (flaky|real)/);
+  });
+
+  it("v2 tags each job and every one of its lines, and still hides labels", () => {
+    const p = buildPromptV2([job(1, "flaky"), job(2, "real")]);
+    expect(p).toContain("=== J1: o/r#1");
+    expect(p).toContain("=== J2: o/r#2");
+    expect(p).toContain("J2-L150: Error: read ECONNRESET");
+    expect(p).toContain("… 139 lines skipped");
+    expect(p).not.toMatch(/^L\d+: /m); // no untagged line left
+    expect(p).not.toMatch(/2:success|1:failure|label: (flaky|real)/);
+  });
+});
+
+describe("v2 citations", () => {
+  it("keeps only citations that name the job being answered", () => {
+    expect(parseCitation("J3-L150", "J3")).toBe(150);
+    expect(parseCitation(" J3-L150 ", "J3")).toBe(150);
+    expect(parseCitation("J2-L150", "J3")).toBe(0); // another job's line
+    expect(parseCitation("L150", "J3")).toBe(0);
+    expect(parseCitation("150", "J3")).toBe(0);
+  });
+
+  it("maps tagged replies back to jobs and fails the evidence check on a crossed citation", async () => {
+    const cache = new ResultCache(join(tmp(), "r.json"));
+    const [a, b] = [job(1), job(2)];
+    const reply = { results: [
+      { id: "J1", label: "flaky" as const, category: "network", evidence: ["J1-L150"], reason: "r" },
+      { id: "J2", label: "flaky" as const, category: "network", evidence: ["J1-L150"], reason: "r" }, // cites J1's line
+    ] };
+    const run = await classifyJobs([a, b], "m", cache, async () => reply, 10, undefined, PROMPTS.v2);
+    expect(run.answered).toBe(2);
+    expect(cache.get("m", a, "v2")).toMatchObject({ id: "o/r#1", evidence: [150], cited: ["J1-L150"] });
+    expect(toDecision(cache.get("m", a, "v2")!, a)).toMatchObject({ label: "flaky", verified: true });
+    expect(toDecision(cache.get("m", b, "v2")!, b)).toMatchObject({ label: "real", verified: false });
+    expect(cache.get("m", a, "v1")).toBeUndefined(); // versions are cached apart
   });
 });
 
@@ -74,11 +110,11 @@ describe("classifyJobs", () => {
       return { results: jobs.filter((j) => prompt.includes(`=== Job ${jobId(j)}\n`)).map((j) => result(j, "flaky")) };
     };
     let pauses = 0;
-    const run = await classifyJobs(jobs, "m", cache, generate, 2, async () => { pauses++; });
+    const run = await classifyJobs(jobs, "m", cache, generate, 2, async () => { pauses++; }, PROMPTS.v1);
     expect(pauses).toBe(2); // between the 3 requests, not before the first
     expect(run).toEqual({ asked: 5, unanswered: [], answered: 5, requests: 3, stopped: null });
     expect(prompts).toHaveLength(3);
-    const again = await classifyJobs(jobs, "m", cache, generate, 2);
+    const again = await classifyJobs(jobs, "m", cache, generate, 2, undefined, PROMPTS.v1);
     expect(again.requests).toBe(0);
   });
 
@@ -86,10 +122,10 @@ describe("classifyJobs", () => {
     const cache = new ResultCache(join(tmp(), "r.json"));
     const [a, b] = [job(1), job(2)];
     const bad = { id: jobId(b), label: "maybe", category: "x", evidence: [150], reason: "" } as unknown as ModelResult;
-    const run = await classifyJobs([a, b], "m", cache, async () => ({ results: [result(a, "real"), bad] }), 10);
+    const run = await classifyJobs([a, b], "m", cache, async () => ({ results: [result(a, "real"), bad] }), 10, undefined, PROMPTS.v1);
     expect(run.answered).toBe(1);
     expect(run.unanswered).toEqual(["o/r#2"]);
-    expect(cache.get("m", b)).toBeUndefined();
+    expect(cache.get("m", b, "v1")).toBeUndefined();
   });
 
   it("stops cleanly at the daily cap or on overload, keeping earlier answers", async () => {
@@ -99,7 +135,7 @@ describe("classifyJobs", () => {
     const run = await classifyJobs(jobs, "m", cache, async (prompt) => {
       if (++n === 2) throw new DailyCapError("daily cap of 15 requests reached");
       return { results: jobs.filter((j) => prompt.includes(`=== Job ${jobId(j)}\n`)).map((j) => result(j, "real")) };
-    }, 1);
+    }, 1, undefined, PROMPTS.v1);
     expect(run).toMatchObject({ answered: 1, requests: 1, stopped: "daily cap of 15 requests reached" });
     expect(stopsRun(new GeminiHttpError(503, "high demand"))).toBe(true);
     expect(stopsRun(new GeminiHttpError(400, "bad"))).toBe(false);
@@ -147,7 +183,9 @@ describe("Gemini client", () => {
 
 describe("classify arguments", () => {
   it("defaults to the dev split and guards the held-out split, batch size and cap", () => {
-    expect(parseClassifyArgs([])).toEqual({ split: "dev", model: "gemini-2.5-flash-lite", batch: 10, cap: 15, excerpts: "data/excerpts" });
+    expect(parseClassifyArgs([])).toEqual({ split: "dev", model: "gemini-2.5-flash-lite", prompt: "v2", batch: 10, cap: 15, excerpts: "data/excerpts" });
+    expect(parseClassifyArgs(["--prompt", "v1"]).prompt).toBe("v1");
+    expect(() => parseClassifyArgs(["--prompt", "v9"])).toThrow(/prompt/);
     expect(() => parseClassifyArgs(["--split", "heldout"])).toThrow(/once/);
     expect(() => parseClassifyArgs(["--batch", "50"])).toThrow(/batch/);
     expect(() => parseClassifyArgs(["--cap", "100"])).toThrow(/cap/);
