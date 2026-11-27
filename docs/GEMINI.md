@@ -57,6 +57,24 @@ Per repository, macro-F1: pytorch/pytorch 0.868 (v1 0.648, rules 0.696); vercel/
 
 **Why next.js collapsed: the label contradicts the model's own category.** In 16 of 196 v2 answers the category is a flaky one (network, download, timeout, runner, ...) but the label is "real"; 15 of those jobs are really flaky. Examples: an npm registry `404 Not Found` filed under "download", and `Exceeded timeout of 60000 ms` filed under "timeout", both labelled real. v1 never did this (0 of 196). Taking the label from the category instead would give macro-F1 0.673 on dev, but that rule was found by looking at these dev answers, so it is a hypothesis to test, not a result.
 
+## Prompt v3 on dev (2026-11-27)
+
+v3 asks for no label. The model names one of 12 categories, each defined in the prompt as a cause a re-run would clear (network, upstream-service, download, runner, timeout, flaky-test) or one it would not (test-failure, build-error, lint-or-type, config-or-policy, dependency, other). The label follows from a fixed table (`CATEGORY_LABEL`), so label and category cannot disagree. A category outside the list is not an answer, and the job is asked again later. Citations stay job-scoped as in v2. Same model, same 15-job batches, same 196 jobs.
+
+| Method | Accuracy | Macro-F1 | Flaky precision | Flaky recall | Citations verified |
+|---|---|---|---|---|---|
+| Always real | 0.653 | 0.395 | – | 0.000 | – |
+| Keyword rules | 0.673 | 0.531 | 0.600 | 0.176 | – |
+| Gemini, prompt v1 | 0.704 | 0.582 | 0.727 | 0.235 | 94.4% |
+| Gemini, prompt v2 | 0.694 | 0.545 | 0.750 | 0.176 | **99.5%** |
+| Gemini, prompt v3 | **0.750** | **0.655** | **0.880** | **0.324** | 97.4% |
+
+Per repository, v3 macro-F1: pytorch/pytorch 0.797 (rules 0.696), vercel/next.js 0.518 (rules 0.370).
+
+**Verdict: v3 clears both Gate 1 bars on dev, but dev is not the test.** It is 12.4 points of macro-F1 above the keyword rules (bar 10) and 97.4% of its citations are in the excerpt (bar 95%). When it says flaky it is right 22 times out of 25. But v2 and v3 were both written after reading dev mistakes, so the dev numbers are optimistic. Gate 1 is decided by the single held-out run.
+
+What it still misses: 46 flaky jobs called real, 39 of them filed as "test-failure". They are flaky tests that fail like real ones (for example the next.js `create-next-app` shards), which one excerpt cannot tell apart. 3 real jobs were called flaky, all as "timeout".
+
 ## Next
 
-Prompt v3: ask for the category first and derive the label from it deterministically, so the two cannot disagree; keep the job-scoped citations. Then the batch-size comparison and `gemini-3.5-flash-lite`. The held-out split is scored once, at the end.
+The prompt is now frozen as v3. Next is the single held-out run of every method (75 jobs, about 5 requests), with `--heldout-once`; whatever it shows is the Gate 1 result. The batch-size comparison and `gemini-3.5-flash-lite` come after, as dev-only experiments.

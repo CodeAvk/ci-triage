@@ -1,7 +1,7 @@
 /**
  * Ask Gemini about the jobs of one split, within the daily request cap.
  *
- * Usage: npm run classify -- [--split dev] [--model gemini-2.5-flash-lite] [--prompt v2] [--batch 10] [--cap 15]
+ * Usage: npm run classify -- [--split dev] [--model gemini-2.5-flash-lite] [--prompt v3] [--batch 10] [--cap 15]
  *
  * Cached jobs cost nothing; a run that hits the cap or a temporary API error stops cleanly, and the
  * same command finishes the rest on a later day. Scores come from `npm run evaluate`.

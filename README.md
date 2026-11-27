@@ -4,7 +4,7 @@
 
 A planned tool that reads a failed GitHub Actions job, decides whether the failure is **flaky** (a re-run would pass) or **real**, and quotes the log lines that support the decision, checked to exist. It is measured against simple non-AI baselines on public jobs labelled by GitHub re-runs, and the AI step is kept only if it wins.
 
-> **Status: Gate 1 (in progress).** On the dev split the Gemini classifier beats the keyword rules (best prompt so far: macro-F1 0.582 vs 0.531) but not yet by the 10 points the gate requires. Prompt v2 fixed citation errors (99.5% verified) but not the labels. This is a portfolio project; demand has not been validated.
+> **Status: Gate 1 (in progress).** On the dev split, Gemini with prompt v3 beats the keyword rules by 12.4 points of macro-F1 (0.655 vs 0.531), with 97.4% of its cited log lines verified. The prompt was tuned on dev, so the gate is decided by one held-out run, not yet done. This is a portfolio project; demand has not been validated.
 
 ## Collect labelled jobs
 
@@ -38,7 +38,7 @@ On the dev split the keyword rules reach macro-F1 0.529 and catch only 17% of fl
 ## Classify with Gemini
 
 ```
-npm run classify -- --split dev       # needs GEMINI_API_KEY; batches jobs, capped at 15 requests a day; --prompt v1|v2
+npm run classify -- --split dev       # needs GEMINI_API_KEY; batches jobs, capped at 15 requests a day; --prompt v1|v2|v3
 npm run evaluate -- --split dev       # now includes Gemini, scored on the same jobs as the baselines
 ```
 

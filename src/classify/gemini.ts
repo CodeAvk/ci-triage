@@ -19,8 +19,8 @@ import { DailyCapError, GeminiHttpError } from "../gemini/client.js";
 import { renderExcerpt } from "../logs/trim.js";
 
 /** The prompt used by default; older versions stay so their cached answers can still be scored. */
-export const PROMPT_VERSION = "v2";
-export type PromptVersionId = "v1" | "v2";
+export const PROMPT_VERSION = "v3";
+export type PromptVersionId = "v1" | "v2" | "v3";
 
 export const CATEGORIES = [
   "network", "upstream-service", "download", "runner", "timeout", "flaky-test",
@@ -145,6 +145,69 @@ export function parseCitation(c: string, tag: string): number {
   return m && m[1] === tag ? Number(m[2]) : 0;
 }
 
+/*
+ * v3, written after the v2 result on dev (docs/GEMINI.md), so its dev scores are optimistic too.
+ * In 16 v2 answers the category was a flaky one ("download", "timeout", ...) but the label was
+ * "real". v3 does not ask for a label at all: the model names the category, and the label follows
+ * from the category through a fixed table, so the two cannot disagree. Citations stay job-scoped.
+ */
+export const CATEGORY_LABEL: Record<(typeof CATEGORIES)[number], Label> = {
+  "network": "flaky", "upstream-service": "flaky", "download": "flaky", "runner": "flaky", "timeout": "flaky", "flaky-test": "flaky",
+  "test-failure": "real", "build-error": "real", "lint-or-type": "real", "config-or-policy": "real", "dependency": "real", "other": "real",
+};
+
+export const RESULT_SCHEMA_V3 = {
+  type: "OBJECT",
+  properties: {
+    results: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          id: { type: "STRING" },
+          category: { type: "STRING", enum: [...CATEGORIES] },
+          evidence: { type: "ARRAY", items: { type: "STRING" } },
+          reason: { type: "STRING" },
+        },
+        required: ["id", "category", "evidence", "reason"],
+        propertyOrdering: ["id", "category", "evidence", "reason"],
+      },
+    },
+  },
+  required: ["results"],
+};
+
+const INSTRUCTIONS_V3 = `You triage failed GitHub Actions jobs from public open-source repositories.
+
+For each job below, name the category that best explains why it failed. Pick exactly one:
+
+Causes a re-run on the same commit would most likely clear:
+- "network": connection resets or timeouts, DNS or TLS failures, "socket hang up", rate limits (HTTP 429).
+- "upstream-service": an external service or API failed or answered badly (HTTP 5xx, invalid response, service unavailable).
+- "download": a package, binary, action or image could not be fetched, including HTTP 404 or 5xx from package registries and download hosts.
+- "runner": lost runner, out of memory, killed process (exit code 137 or 143), no space left on device, file locks or permission errors on temporary files (EPERM, EBUSY), or a log that stops without any error.
+- "timeout": a test or step exceeded its time limit ("Exceeded timeout", "timed out", "deadline exceeded"), unless the excerpt shows the code hanging the same way every time.
+- "flaky-test": a test whose failure depends on timing, ordering, ports or shared state, or test infrastructure that crashed.
+
+Causes that would fail again on the same commit:
+- "test-failure": a test assertion that fails because of the code under test.
+- "build-error": compile or bundling errors, missing files or symbols.
+- "lint-or-type": lint, format or type-check errors.
+- "config-or-policy": a configuration, title, label or policy check that the commit does not satisfy.
+- "dependency": a dependency that resolves but is incompatible, or a lockfile that does not match.
+- "other": anything else, or no clear sign.
+
+Rules:
+- Use only the job's metadata and excerpt. Each job has a short tag like J3. Its lines are shown as "J3-L<number>: <text>"; "… N lines skipped" marks removed lines.
+- In "evidence", give 1 to 3 citations exactly as written before the colon, for example "J3-L150". Cite only lines of the job you are answering about.
+- "reason" is one short sentence.
+- Return one result per job, with "id" set to the job's tag (for example "J3").`;
+
+/** v3 prompt: v2's tagged jobs and lines, with category-only instructions. */
+export function buildPromptV3(jobs: JobExcerpt[]): string {
+  return buildPromptV2(jobs).replace(INSTRUCTIONS_V2, INSTRUCTIONS_V3);
+}
+
 /** True when the result cites at least one line, and every cited line is in the excerpt. */
 export function verifyEvidence(r: Pick<ModelResult, "evidence">, j: JobExcerpt): boolean {
   const shown = new Set(j.excerpt.lines.map((l) => l.n));
@@ -197,25 +260,38 @@ export interface PromptVersion {
   replyId(j: JobExcerpt, k: number): string;
   /** The reply's evidence as line numbers, or null if it is not the expected shape. */
   evidence(raw: unknown, k: number): { evidence: number[]; cited?: string[] } | null;
+  /** The reply's label, or null if it has none that can be used. */
+  label(r: RawResult): Label | null;
 }
+
+/** One result as the model returns it, before it is checked and mapped. */
+export type RawResult = { id: string; category: string; reason: string; evidence: unknown; label?: unknown };
+
+const statedLabel = (r: RawResult): Label | null => (r.label === "flaky" || r.label === "real" ? r.label : null);
+const taggedEvidence = (raw: unknown, k: number) => (Array.isArray(raw) && raw.every((c) => typeof c === "string")
+  ? { evidence: (raw as string[]).map((c) => parseCitation(c, `J${k + 1}`)), cited: raw as string[] }
+  : null);
 
 export const PROMPTS: Record<PromptVersionId, PromptVersion> = {
   v1: {
     id: "v1", schema: RESULT_SCHEMA, build: buildPrompt,
     replyId: (j) => jobId(j),
     evidence: (raw) => (Array.isArray(raw) && raw.every((n) => typeof n === "number") ? { evidence: raw as number[] } : null),
+    label: statedLabel,
   },
   v2: {
     id: "v2", schema: RESULT_SCHEMA_V2, build: buildPromptV2,
-    replyId: (_j, k) => `J${k + 1}`,
-    evidence: (raw, k) => (Array.isArray(raw) && raw.every((c) => typeof c === "string")
-      ? { evidence: (raw as string[]).map((c) => parseCitation(c, `J${k + 1}`)), cited: raw as string[] }
-      : null),
+    replyId: (_j, k) => `J${k + 1}`, evidence: taggedEvidence, label: statedLabel,
+  },
+  v3: {
+    id: "v3", schema: RESULT_SCHEMA_V3, build: buildPromptV3,
+    replyId: (_j, k) => `J${k + 1}`, evidence: taggedEvidence,
+    label: (r) => (Object.hasOwn(CATEGORY_LABEL, r.category) ? CATEGORY_LABEL[r.category as keyof typeof CATEGORY_LABEL] : null),
   },
 };
 
-/** The raw reply; evidence is numbers (v1) or citation strings (v2) until mapped. */
-export type Generate = (prompt: string, schema: object) => Promise<{ results: (Omit<ModelResult, "evidence"> & { evidence: unknown })[] }>;
+/** The raw reply; evidence is numbers (v1) or citation strings (v2, v3) until mapped. */
+export type Generate = (prompt: string, schema: object) => Promise<{ results: RawResult[] }>;
 
 export interface ClassifyRun {
   asked: number; // jobs sent in this run
@@ -256,8 +332,9 @@ export async function classifyJobs(
     for (const [k, j] of chunk.entries()) {
       const r = byId.get(prompt.replyId(j, k));
       const ev = r ? prompt.evidence(r.evidence, k) : null;
-      if (r && ev && (r.label === "flaky" || r.label === "real")) {
-        cache.set(model, j, { id: jobId(j), label: r.label, category: r.category, reason: r.reason, ...ev }, prompt.id);
+      const label = r ? prompt.label(r) : null;
+      if (r && ev && label) {
+        cache.set(model, j, { id: jobId(j), label, category: r.category, reason: r.reason, ...ev }, prompt.id);
         run.answered++;
       } else {
         run.unanswered.push(jobId(j));

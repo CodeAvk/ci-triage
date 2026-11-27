@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  buildPrompt, buildPromptV2, classifyJobs, jobId, parseCitation, PROMPTS, ResultCache, stopsRun, toDecision, verifyEvidence,
+  buildPrompt, buildPromptV2, buildPromptV3, CATEGORIES, CATEGORY_LABEL, RESULT_SCHEMA_V3, classifyJobs, jobId, parseCitation, PROMPTS, ResultCache, stopsRun, toDecision, verifyEvidence,
   type ModelResult,
 } from "../src/classify/gemini.js";
 import { parseClassifyArgs } from "../src/classify/run.js";
@@ -69,6 +69,32 @@ describe("v2 citations", () => {
     expect(toDecision(cache.get("m", a, "v2")!, a)).toMatchObject({ label: "flaky", verified: true });
     expect(toDecision(cache.get("m", b, "v2")!, b)).toMatchObject({ label: "real", verified: false });
     expect(cache.get("m", a, "v1")).toBeUndefined(); // versions are cached apart
+  });
+});
+
+describe("v3: label from category", () => {
+  it("maps every category to a label, and the flaky set is the environment and chance causes", () => {
+    expect(Object.keys(CATEGORY_LABEL).sort()).toEqual([...CATEGORIES].sort());
+    expect(CATEGORIES.filter((c) => CATEGORY_LABEL[c] === "flaky").sort())
+      .toEqual(["download", "flaky-test", "network", "runner", "timeout", "upstream-service"]);
+  });
+
+  it("asks for no label, and derives it from the category so the two cannot disagree", async () => {
+    const p = buildPromptV3([job(1)]);
+    expect(p).toContain("J1-L150: Error: read ECONNRESET");
+    expect(p).toContain('"download"');
+    expect(JSON.stringify(RESULT_SCHEMA_V3)).not.toContain("label");
+    const cache = new ResultCache(join(tmp(), "r.json"));
+    const [a, b, c] = [job(1), job(2), job(3)];
+    const reply = { results: [
+      { id: "J1", category: "download", evidence: ["J1-L150"], reason: "registry 404", label: "real" }, // a stray label is ignored
+      { id: "J2", category: "test-failure", evidence: ["J2-L150"], reason: "assertion" },
+      { id: "J3", category: "made-up", evidence: ["J3-L150"], reason: "?" },
+    ] };
+    const run = await classifyJobs([a, b, c], "m", cache, async () => reply, 10, undefined, PROMPTS.v3);
+    expect(cache.get("m", a, "v3")).toMatchObject({ label: "flaky", category: "download" });
+    expect(cache.get("m", b, "v3")).toMatchObject({ label: "real", category: "test-failure" });
+    expect(run.unanswered).toEqual(["o/r#3"]); // unknown category: asked again later
   });
 });
 
@@ -183,7 +209,7 @@ describe("Gemini client", () => {
 
 describe("classify arguments", () => {
   it("defaults to the dev split and guards the held-out split, batch size and cap", () => {
-    expect(parseClassifyArgs([])).toEqual({ split: "dev", model: "gemini-2.5-flash-lite", prompt: "v2", batch: 10, cap: 15, excerpts: "data/excerpts" });
+    expect(parseClassifyArgs([])).toEqual({ split: "dev", model: "gemini-2.5-flash-lite", prompt: "v3", batch: 10, cap: 15, excerpts: "data/excerpts" });
     expect(parseClassifyArgs(["--prompt", "v1"]).prompt).toBe("v1");
     expect(() => parseClassifyArgs(["--prompt", "v9"])).toThrow(/prompt/);
     expect(() => parseClassifyArgs(["--split", "heldout"])).toThrow(/once/);
