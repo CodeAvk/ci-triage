@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { alwaysReal, classifyByRules, FLAKY_RULES } from "../src/baseline/rules.js";
 import type { JobExcerpt } from "../src/collect/excerpts.js";
 import { evaluate, parseEvalArgs } from "../src/eval/run.js";
-import { score, splitOf } from "../src/eval/metrics.js";
+import { bootstrapDiff, score, splitOf } from "../src/eval/metrics.js";
 import type { Excerpt } from "../src/logs/trim.js";
 
 const excerpt = (texts: string[], hasErrorMarker = true): Excerpt => ({
@@ -93,5 +93,19 @@ describe("evaluate", () => {
     expect(() => parseEvalArgs(["--split", "heldout"])).toThrow(/once/);
     expect(parseEvalArgs(["--split", "heldout", "--heldout-once"]).split).toBe("heldout");
     expect(() => parseEvalArgs(["--split", "test"])).toThrow(/dev or heldout/);
+  });
+});
+
+describe("bootstrapDiff", () => {
+  const truth: ("flaky" | "real")[] = ["flaky", "flaky", "real", "real", "flaky", "real", "real", "flaky"];
+  const groups = [[0, 1], [2, 3], [4, 5], [6, 7]];
+  it("is zero for identical methods and reproducible with a seed", () => {
+    const a = truth.map((t): ["flaky" | "real", "flaky" | "real"] => [t, "real"]);
+    expect(bootstrapDiff(a, a, groups, 200)).toEqual({ low: 0, high: 0, atLeastMargin: 0 });
+    const perfect = truth.map((t): ["flaky" | "real", "flaky" | "real"] => [t, t]);
+    const r1 = bootstrapDiff(a, perfect, groups, 200);
+    expect(r1).toEqual(bootstrapDiff(a, perfect, groups, 200));
+    expect(r1.low).toBeGreaterThan(0);
+    expect(r1.atLeastMargin).toBeGreaterThan(0.9); // resamples of all-real runs tie, so not exactly 1
   });
 });

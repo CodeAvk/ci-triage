@@ -55,3 +55,24 @@ export function score(pairs: [Label, Label][]): Scores {
     flaky, real, confusion,
   };
 }
+
+/**
+ * Paired bootstrap of the macro-F1 difference (b minus a) between two methods on the same jobs.
+ * Whole groups (runs) are resampled together, because jobs of one run share a commit and a cause.
+ * Returns the 2.5% and 97.5% quantiles and the share of resamples where b leads by at least `margin`.
+ * A fixed seed keeps the numbers in the docs reproducible.
+ */
+export function bootstrapDiff(
+  a: [Label, Label][], b: [Label, Label][], groups: number[][], resamples = 5000, margin = 0.1, seed = 42,
+): { low: number; high: number; atLeastMargin: number } {
+  let s = seed;
+  const rnd = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const diffs: number[] = [];
+  for (let r = 0; r < resamples; r++) {
+    const idx = Array.from({ length: groups.length }, () => groups[Math.floor(rnd() * groups.length)]!).flat();
+    diffs.push(score(idx.map((i) => b[i]!)).macroF1 - score(idx.map((i) => a[i]!)).macroF1);
+  }
+  diffs.sort((x, y) => x - y);
+  const q = (p: number) => diffs[Math.min(diffs.length - 1, Math.floor(p * diffs.length))]!;
+  return { low: q(0.025), high: q(0.975), atLeastMargin: diffs.filter((d) => d >= margin).length / diffs.length };
+}

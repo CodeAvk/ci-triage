@@ -75,6 +75,25 @@ Per repository, v3 macro-F1: pytorch/pytorch 0.797 (rules 0.696), vercel/next.js
 
 What it still misses: 46 flaky jobs called real, 39 of them filed as "test-failure". They are flaky tests that fail like real ones (for example the next.js `create-next-app` shards), which one excerpt cannot tell apart. 3 real jobs were called flaky, all as "timeout".
 
-## Next
+## Held-out run: Gate 1 result (2026-11-28)
 
-The prompt is now frozen as v3. Next is the single held-out run of every method (75 jobs, about 5 requests), with `--heldout-once`; whatever it shows is the Gate 1 result. The batch-size comparison and `gemini-3.5-flash-lite` come after, as dev-only experiments.
+The single held-out run, with the prompt frozen as v3, the same model and 15-job batches. 75 jobs (26 flaky, 49 real) from 38 runs, never seen while v1 to v3 were written. All 75 answered in 5 requests.
+
+| Method | Accuracy | Macro-F1 | Flaky precision | Flaky recall | Citations verified |
+|---|---|---|---|---|---|
+| Always real | 0.653 | 0.395 | – | 0.000 | – |
+| Keyword rules | **0.747** | **0.659** | **0.818** | 0.346 | – |
+| Gemini, prompt v3 | 0.733 | **0.659** | 0.714 | **0.385** | 97.3% |
+
+Per repository, macro-F1 (Gemini vs rules): vercel/next.js 0.625 vs 0.499; pytorch/pytorch 0.650 vs 0.821. vscode has 3 jobs, node 1.
+
+**Verdict: Gate 1 is not passed.** Gemini ties the keyword rules on macro-F1 (0.659 each); the gate asks for +10 points. Its citations still check out (97.3%), but that is not enough on its own. The +12.4 points on dev did not carry over: the keyword rules, which were never tuned, scored 0.531 on dev and 0.659 here, so part of the dev gap was the split, and part was v2 and v3 being written from dev mistakes.
+
+**The sample is too small to call either way.** A bootstrap over the 38 held-out runs (5,000 resamples, whole runs drawn together) puts the Gemini-minus-rules macro-F1 difference between −0.16 and +0.16 (95% interval). The probability of a 10-point lead in that resampling is 0.10. So this run neither shows that Gemini adds value nor that it does not; it shows it has not earned its place yet. Even v3's dev lead was not clear-cut: on dev's 91 runs the same interval is −0.008 to +0.237. `npm run evaluate` now prints this interval for every Gemini version (`bootstrapDiff` in `src/eval/metrics.ts`, fixed seed).
+
+What held-out shows about the mistakes:
+- Gemini finds flakes the rules cannot see on next.js (flaky recall 0.400 vs 0.133), but on pytorch it misses ones the rules catch, for example a GitHub API rate limit it filed as "config-or-policy".
+- It called 3 "Wait for preview tarball" jobs flaky ("timeout") that were real: the tarball was never published for that commit, so waiting again fails again.
+- 4 next.js build jobs failed with the same `tracing-napi` command error and passed on re-run; Gemini called all four a build error. Like the `create-next-app` shards on dev, they only look flaky when seen together.
+
+The held-out split is now spent: it will not be used to tune anything. Any further claim needs new data with a new held-out split.

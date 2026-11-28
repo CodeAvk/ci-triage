@@ -72,6 +72,8 @@ Baselines to beat, both deterministic:
 
 The AI step has to beat both on held-out jobs, mainly on the cases the rules cannot see: a test that failed on a timing assertion, an error message never seen before, or a network error inside a genuinely broken test. If it does not beat them by a clear margin, the product narrows to the dataset and the deterministic extractor, and the AI part is dropped (recorded here).
 
+**Gate 1 result (2026-11-28): not passed.** On the 75 held-out jobs, Gemini 2.5 Flash-Lite with the frozen prompt v3 tied the keyword rules at macro-F1 0.659 (bar: +10 points). Its cited lines were verified 97.3% of the time. A bootstrap over the 38 held-out runs gives a 95% interval of −0.16 to +0.16 for the difference, so the sample cannot show a gain or rule one out. By the rule above, the AI step has not earned its place on current evidence. What follows is the owner's decision: narrow the product to the dataset and the deterministic extractor and drop the AI step, or collect more labelled runs and test once more on a new, larger held-out split. Details in `docs/GEMINI.md`.
+
 ## Gemini free tier (checked 2026-11-19)
 
 The docs moved from ai.google.dev to aistudio.google.com/docs (301 redirects).

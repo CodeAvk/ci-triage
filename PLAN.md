@@ -1,6 +1,6 @@
 # PLAN.md
 
-Status as of 2026-11-27: Gate 1 in progress. On dev, Gemini prompt v3 (category first, label from a fixed table) reaches macro-F1 0.655 against the keyword rules' 0.531 (+12.4, bar +10), with 97.4% of citations verified (bar 95%). Dev was used to write v2 and v3, so this is optimistic. See `docs/GEMINI.md`. Next: the single held-out run, which decides Gate 1.
+Status as of 2026-11-28: **Gate 1 not passed.** On the held-out split Gemini prompt v3 ties the keyword rules at macro-F1 0.659 (bar +10 points); citations verified 97.3%. Its +12.4 lead on dev did not carry over, and 75 held-out jobs are too few to separate the two (bootstrap 95% interval −0.16 to +0.16). See `docs/GEMINI.md`. Next: owner decision, either drop the AI step or collect more data for a new held-out split.
 
 ## Phases
 1. **Research**: done (2026-11-19). See `PRODUCT_RESEARCH.md`.
@@ -30,4 +30,5 @@ Status as of 2026-11-27: Gate 1 in progress. On dev, Gemini prompt v3 (category 
 - [x] Prompt v2 on dev (2026-11-26): citations verified 99.5%, but macro-F1 0.545; label contradicts category on 16 jobs.
 - [x] Prompt v3 on dev (2026-11-27): macro-F1 0.655 (+12.4 over rules), flaky precision 0.880, citations 97.4%. Prompt frozen.
 - [ ] Later, dev only: batch size and gemini-3.5-flash-lite.
-- [ ] Single held-out run (Gate 1).
+- [x] Single held-out run (2026-11-28): Gemini v3 0.659 = keyword rules 0.659; Gate 1 not passed. Held-out split spent.
+- [ ] Owner decision: drop the AI step, or collect more runs for a new, larger held-out split.

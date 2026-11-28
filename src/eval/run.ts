@@ -15,7 +15,7 @@ import { cacheFile } from "../classify/run.js";
 import { PROMPTS, ResultCache, toDecision, type PromptVersionId } from "../classify/gemini.js";
 import { readExcerpts, type JobExcerpt } from "../collect/excerpts.js";
 import { DEFAULT_MODEL } from "../gemini/client.js";
-import { score, splitOf, type Scores, type Split } from "./metrics.js";
+import { bootstrapDiff, score, splitOf, type Scores, type Split } from "./metrics.js";
 
 export interface EvalArgs {
   split: Split;
@@ -92,6 +92,15 @@ if (/eval[\\/]run\.ts$/.test(process.argv[1] ?? "")) {
       console.log(formatScores(name, r.overall));
       for (const [repo, s] of Object.entries(r.byRepo)) console.log(formatScores(`  ${repo}`, s));
       console.log("");
+    }
+    // How sure is the gap to the keyword rules? Resample whole runs, since jobs of one run share a cause.
+    const byRun = new Map<string, number[]>();
+    jobs.forEach((j, i) => byRun.set(`${j.repo}#${j.runId}`, [...(byRun.get(`${j.repo}#${j.runId}`) ?? []), i]));
+    const pairs = (name: string) => report[name]!.decisions.map((d): [Label, Label] => [d.label, d.predicted]);
+    for (const name of Object.keys(report).filter((n) => n.startsWith("gemini"))) {
+      const b = bootstrapDiff(pairs("keyword rules"), pairs(name), [...byRun.values()]);
+      console.log(`${name} minus keyword rules, macro-F1, 95% bootstrap interval over ${byRun.size} runs: ` +
+        `[${f(b.low)}, ${f(b.high)}]; share of resamples with a lead of 0.10 or more: ${f(b.atLeastMargin)}`);
     }
     if (args.showErrors > 0) {
       for (const name of Object.keys(methods).filter((n) => n !== "always real")) {

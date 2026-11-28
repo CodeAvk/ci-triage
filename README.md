@@ -4,7 +4,7 @@
 
 A planned tool that reads a failed GitHub Actions job, decides whether the failure is **flaky** (a re-run would pass) or **real**, and quotes the log lines that support the decision, checked to exist. It is measured against simple non-AI baselines on public jobs labelled by GitHub re-runs, and the AI step is kept only if it wins.
 
-> **Status: Gate 1 (in progress).** On the dev split, Gemini with prompt v3 beats the keyword rules by 12.4 points of macro-F1 (0.655 vs 0.531), with 97.4% of its cited log lines verified. The prompt was tuned on dev, so the gate is decided by one held-out run, not yet done. This is a portfolio project; demand has not been validated.
+> **Status: Gate 1 not passed.** On the held-out split, Gemini (prompt v3) ties the keyword rules at macro-F1 0.659; the gate asks for a 10-point lead. Its +12.4 lead on the dev split, where the prompt was tuned, did not carry over, and 75 held-out jobs are too few to separate the two methods. The AI step has not earned its place yet. This is a portfolio project; demand has not been validated.
 
 ## Collect labelled jobs
 
