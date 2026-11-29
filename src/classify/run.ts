@@ -8,7 +8,7 @@
  * Needs GEMINI_API_KEY. Only excerpts of public CI logs are sent.
  */
 import { readExcerpts } from "../collect/excerpts.js";
-import { splitOf, type Split } from "../eval/metrics.js";
+import { parseSplit, splitOf, type Split } from "../eval/metrics.js";
 import { DEFAULT_DAILY_CAP, DEFAULT_MODEL, generateJson, loadGeminiKey, UsageCounter } from "../gemini/client.js";
 import { classifyJobs, PROMPT_VERSION, PROMPTS, ResultCache, type Generate, type PromptVersionId } from "./gemini.js";
 
@@ -23,11 +23,7 @@ export interface ClassifyArgs {
 
 export function parseClassifyArgs(argv: string[]): ClassifyArgs {
   const get = (flag: string) => { const i = argv.indexOf(flag); return i === -1 ? undefined : argv[i + 1]; };
-  const split = (get("--split") ?? "dev") as Split;
-  if (split !== "dev" && split !== "heldout") throw new Error(`--split must be dev or heldout: ${split}`);
-  if (split === "heldout" && !argv.includes("--heldout-once")) {
-    throw new Error("the held-out split is for the single Gate 1 run; add --heldout-once to confirm");
-  }
+  const split = parseSplit(argv, get("--split"));
   const batch = Number(get("--batch") ?? "10");
   const cap = Number(get("--cap") ?? String(DEFAULT_DAILY_CAP));
   if (!Number.isInteger(batch) || batch < 1 || batch > 25) throw new Error(`--batch must be 1..25: ${batch}`);

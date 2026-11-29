@@ -2,7 +2,7 @@
  * Score the baselines on the frozen excerpts.
  *
  * Usage: npm run evaluate -- [--split dev] [--excerpts data/excerpts] [--show-errors 10]
- *        npm run evaluate -- --split heldout --heldout-once   (Gate 1: run once, then never tune again)
+ *        npm run evaluate -- --split heldout2 --heldout-once  (held-out splits: run once, never tune on them)
  *
  * Prints overall and per-repository scores for "always real", the keyword rules and, when
  * `npm run classify` has answered jobs of this split, Gemini. All methods are scored on the same
@@ -15,7 +15,7 @@ import { cacheFile } from "../classify/run.js";
 import { PROMPTS, ResultCache, toDecision, type PromptVersionId } from "../classify/gemini.js";
 import { readExcerpts, type JobExcerpt } from "../collect/excerpts.js";
 import { DEFAULT_MODEL } from "../gemini/client.js";
-import { bootstrapDiff, score, splitOf, type Scores, type Split } from "./metrics.js";
+import { bootstrapDiff, parseSplit, score, splitOf, type Scores, type Split } from "./metrics.js";
 
 export interface EvalArgs {
   split: Split;
@@ -26,11 +26,7 @@ export interface EvalArgs {
 
 export function parseEvalArgs(argv: string[]): EvalArgs {
   const get = (flag: string) => { const i = argv.indexOf(flag); return i === -1 ? undefined : argv[i + 1]; };
-  const split = (get("--split") ?? "dev") as Split;
-  if (split !== "dev" && split !== "heldout") throw new Error(`--split must be dev or heldout: ${split}`);
-  if (split === "heldout" && !argv.includes("--heldout-once")) {
-    throw new Error("the held-out split is scored once, for Gate 1; add --heldout-once to confirm");
-  }
+  const split = parseSplit(argv, get("--split"));
   const showErrors = Number(get("--show-errors") ?? "0");
   return { split, excerpts: get("--excerpts") ?? "data/excerpts", showErrors, model: get("--model") ?? DEFAULT_MODEL };
 }

@@ -4,15 +4,42 @@
  * Split: by run, never by job, because one run can give a dozen labels and jobs of the same run are
  * not independent. A run goes to held-out when the first byte of sha256("<repo>#<runId>") is
  * divisible by 3 (about a third), so the split is fixed, reproducible and blind to the labels.
+ *
+ * That rule applies only to the runs of the first collection, listed in eval/round1-runs.txt. The
+ * first held-out split was spent on 2026-11-28 (docs/GEMINI.md). Every run collected after that
+ * is in "heldout2": a new held-out split for one more test of the frozen prompt, never for tuning.
  */
 import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import type { Label } from "../baseline/rules.js";
 
-export type Split = "dev" | "heldout";
+export type Split = "dev" | "heldout" | "heldout2";
+export const SPLITS: readonly Split[] = ["dev", "heldout", "heldout2"];
 
-export function splitOf(repo: string, runId: number): Split {
+export const ROUND1_FILE = "eval/round1-runs.txt";
+
+/** The "repo#runId" keys of the first collection; empty if the file is missing. */
+export function loadRound1(file = ROUND1_FILE): Set<string> {
+  if (!existsSync(file)) return new Set();
+  return new Set(readFileSync(file, "utf8").split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#")));
+}
+
+let round1: Set<string> | undefined;
+
+export function splitOf(repo: string, runId: number, firstRound: Set<string> = (round1 ??= loadRound1())): Split {
+  if (!firstRound.has(`${repo}#${runId}`)) return "heldout2";
   const byte = createHash("sha256").update(`${repo}#${runId}`).digest()[0]!;
   return byte % 3 === 0 ? "heldout" : "dev";
+}
+
+/** Parse --split; any held-out split needs --heldout-once, because it is scored once. */
+export function parseSplit(argv: string[], value: string | undefined): Split {
+  const split = (value ?? "dev") as Split;
+  if (!SPLITS.includes(split)) throw new Error(`--split must be one of ${SPLITS.join(", ")}: ${split}`);
+  if (split !== "dev" && !argv.includes("--heldout-once")) {
+    throw new Error(`the ${split} split is used once, for Gate 1; add --heldout-once to confirm`);
+  }
+  return split;
 }
 
 export interface ClassScores {

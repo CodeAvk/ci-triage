@@ -1,6 +1,6 @@
 # PLAN.md
 
-Status as of 2026-11-28: **Gate 1 not passed.** On the held-out split Gemini prompt v3 ties the keyword rules at macro-F1 0.659 (bar +10 points); citations verified 97.3%. Its +12.4 lead on dev did not carry over, and 75 held-out jobs are too few to separate the two (bootstrap 95% interval −0.16 to +0.16). See `docs/GEMINI.md`. Next: owner decision, either drop the AI step or collect more data for a new held-out split.
+Status as of 2026-11-28: **Gate 1 not passed.** On the held-out split Gemini prompt v3 ties the keyword rules at macro-F1 0.659 (bar +10 points); citations verified 97.3%. Its +12.4 lead on dev did not carry over, and 75 held-out jobs are too few to separate the two (bootstrap 95% interval −0.16 to +0.16). See `docs/GEMINI.md`. Owner decision (2026-11-29): one more test, on a new held-out split (heldout2) collected from later days, with the rules fixed in advance in `VALIDATION_PLAN.md`.
 
 ## Phases
 1. **Research**: done (2026-11-19). See `PRODUCT_RESEARCH.md`.
@@ -31,4 +31,6 @@ Status as of 2026-11-28: **Gate 1 not passed.** On the held-out split Gemini pro
 - [x] Prompt v3 on dev (2026-11-27): macro-F1 0.655 (+12.4 over rules), flaky precision 0.880, citations 97.4%. Prompt frozen.
 - [ ] Later, dev only: batch size and gemini-3.5-flash-lite.
 - [x] Single held-out run (2026-11-28): Gemini v3 0.659 = keyword rules 0.659; Gate 1 not passed. Held-out split spent.
-- [ ] Owner decision: drop the AI step, or collect more runs for a new, larger held-out split.
+- [x] Owner decision (2026-11-29): one more test on new data. heldout2 split and its rules fixed before collecting (`VALIDATION_PLAN.md`); first-round runs frozen in `eval/round1-runs.txt`.
+- [ ] Collect heldout2: at least 300 jobs, 100 runs, 60 per label, from 2026-11-19 onward, 5 repos.
+- [ ] Score heldout2 once. If it does not pass, drop the AI step; no third test.

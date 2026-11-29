@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { alwaysReal, classifyByRules, FLAKY_RULES } from "../src/baseline/rules.js";
 import type { JobExcerpt } from "../src/collect/excerpts.js";
 import { evaluate, parseEvalArgs } from "../src/eval/run.js";
-import { bootstrapDiff, score, splitOf } from "../src/eval/metrics.js";
+import { bootstrapDiff, loadRound1, parseSplit, score, splitOf } from "../src/eval/metrics.js";
 import type { Excerpt } from "../src/logs/trim.js";
 
 const excerpt = (texts: string[], hasErrorMarker = true): Excerpt => ({
@@ -62,11 +62,26 @@ describe("score", () => {
 
 describe("split", () => {
   it("is fixed per run, keeps every job of a run together, and holds out about a third", () => {
-    expect(splitOf("o/r", 42)).toBe(splitOf("o/r", 42));
-    const splits = Array.from({ length: 3000 }, (_, i) => splitOf("o/r", i));
+    const first = new Set(Array.from({ length: 3000 }, (_, i) => `o/r#${i}`));
+    expect(splitOf("o/r", 42, first)).toBe(splitOf("o/r", 42, first));
+    const splits = Array.from({ length: 3000 }, (_, i) => splitOf("o/r", i, first));
     const held = splits.filter((s) => s === "heldout").length / splits.length;
     expect(held).toBeGreaterThan(0.28);
     expect(held).toBeLessThan(0.39);
+  });
+
+  it("puts every run outside the first collection in heldout2, and the committed list holds the 129 first runs", () => {
+    expect(splitOf("o/r", 3001, new Set(["o/r#1"]))).toBe("heldout2");
+    const round1 = loadRound1();
+    expect(round1.size).toBe(129);
+    expect([...round1].every((k) => /^[\w.-]+\/[\w.-]+#\d+$/.test(k))).toBe(true);
+  });
+
+  it("needs --heldout-once for either held-out split", () => {
+    expect(parseSplit([], undefined)).toBe("dev");
+    expect(() => parseSplit(["--split", "heldout2"], "heldout2")).toThrow(/once/);
+    expect(parseSplit(["--split", "heldout2", "--heldout-once"], "heldout2")).toBe("heldout2");
+    expect(() => parseSplit([], "test")).toThrow(/must be one of/);
   });
 });
 
@@ -92,7 +107,7 @@ describe("evaluate", () => {
     expect(parseEvalArgs([])).toEqual({ split: "dev", excerpts: "data/excerpts", showErrors: 0, model: "gemini-2.5-flash-lite" });
     expect(() => parseEvalArgs(["--split", "heldout"])).toThrow(/once/);
     expect(parseEvalArgs(["--split", "heldout", "--heldout-once"]).split).toBe("heldout");
-    expect(() => parseEvalArgs(["--split", "test"])).toThrow(/dev or heldout/);
+    expect(() => parseEvalArgs(["--split", "test"])).toThrow(/must be one of/);
   });
 });
 
