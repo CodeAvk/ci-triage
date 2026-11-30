@@ -44,6 +44,16 @@ npm run evaluate -- --split dev       # now includes Gemini, scored on the same 
 
 Each decision cites log lines, and a citation not found in the excerpt makes the decision "unsure". First result and what went wrong: [docs/GEMINI.md](docs/GEMINI.md).
 
+## Second held-out test (heldout2)
+
+The first held-out run was a tie, so one more test runs on runs collected after the first window, under rules fixed in advance ([VALIDATION_PLAN.md](VALIDATION_PLAN.md)). Every run not in `eval/round1-runs.txt` is in heldout2.
+
+```
+npm run status                        # label counts per split, and what heldout2 still needs before it may be scored
+```
+
+`status` reads only labels and which excerpts exist, never model answers.
+
 ## Documents
 
 - [PRODUCT_RESEARCH.md](PRODUCT_RESEARCH.md): the idea, how labels are obtained, prior research, competitors, the free-tier terms and risks

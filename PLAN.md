@@ -32,5 +32,6 @@ Status as of 2026-11-28: **Gate 1 not passed.** On the held-out split Gemini pro
 - [ ] Later, dev only: batch size and gemini-3.5-flash-lite.
 - [x] Single held-out run (2026-11-28): Gemini v3 0.659 = keyword rules 0.659; Gate 1 not passed. Held-out split spent.
 - [x] Owner decision (2026-11-29): one more test on new data. heldout2 split and its rules fixed before collecting (`VALIDATION_PLAN.md`); first-round runs frozen in `eval/round1-runs.txt`.
+- [x] `npm run status` (2026-11-30): checks heldout2 against the fixed minimums from label counts only.
 - [ ] Collect heldout2: at least 300 jobs, 100 runs, 60 per label, from 2026-11-19 onward, 5 repos.
 - [ ] Score heldout2 once. If it does not pass, drop the AI step; no third test.
