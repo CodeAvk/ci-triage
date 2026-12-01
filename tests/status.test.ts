@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LabelledJob } from "../src/collect/labels.js";
-import type { Split } from "../src/eval/metrics.js";
-import { HELDOUT2_MIN, missing, splitStatus } from "../src/eval/status.js";
+import { jobsInSplit, type Split } from "../src/eval/metrics.js";
+import { freezeList, HELDOUT2_MIN, missing, splitStatus } from "../src/eval/status.js";
 
 const job = (runId: number, jobId: number, label: "flaky" | "real", repo = "o/r"): LabelledJob => ({
   repo, runId, workflow: "CI", headSha: "s", createdAt: "", jobName: `j${jobId}`, jobId, attempt: 1,
@@ -18,6 +18,18 @@ describe("heldout2 status", () => {
     expect(Object.keys(s.heldout2.byRepo)).toEqual(["a/b", "o/r"]);
     expect(s.dev.scorable.jobs).toBe(1);
     expect(s.heldout.labelled.jobs).toBe(0);
+  });
+
+  it("writes the frozen list as sorted, unique ids with a header, and limits heldout2 to it", () => {
+    const labels = [job(2, 20, "real", "a/b"), job(1, 10, "flaky"), job(1, 10, "flaky")];
+    const text = freezeList(labels, "2026-12-01");
+    expect(text.split("\n").filter((l) => !l.startsWith("#"))).toEqual(["a/b#2#20", "o/r#1#10", ""]);
+    expect(text).toContain("frozen 2026-12-01");
+    const frozen = new Set(text.split("\n").filter((l) => l && !l.startsWith("#")));
+    const later = job(9, 90, "flaky");
+    expect(jobsInSplit([...labels, later], "heldout2", frozen, new Set()).map((j) => j.jobId)).toEqual([20, 10, 10]);
+    expect(jobsInSplit([later], "heldout2", null, new Set()).map((j) => j.jobId)).toEqual([90]); // not frozen yet
+    expect(jobsInSplit([later], "dev", frozen, new Set())).toEqual([]);
   });
 
   it("uses the minimums fixed in the validation plan and lists what is still missing", () => {

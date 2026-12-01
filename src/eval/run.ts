@@ -15,7 +15,7 @@ import { cacheFile } from "../classify/run.js";
 import { PROMPTS, ResultCache, toDecision, type PromptVersionId } from "../classify/gemini.js";
 import { readExcerpts, type JobExcerpt } from "../collect/excerpts.js";
 import { DEFAULT_MODEL } from "../gemini/client.js";
-import { bootstrapDiff, parseSplit, score, splitOf, type Scores, type Split } from "./metrics.js";
+import { bootstrapDiff, jobsInSplit, parseSplit, score, type Scores, type Split } from "./metrics.js";
 
 export interface EvalArgs {
   split: Split;
@@ -65,7 +65,7 @@ if (/eval[\\/]run\.ts$/.test(process.argv[1] ?? "")) {
   try {
     const args = parseEvalArgs(process.argv.slice(2));
     const all = readExcerpts(args.excerpts);
-    const inSplit = all.filter((j) => splitOf(j.repo, j.runId) === args.split);
+    const inSplit = jobsInSplit(all, args.split);
     const cache = new ResultCache(cacheFile(args.model));
     // Every prompt version with answers in this split is scored, all on the jobs every version answered.
     const versions = (Object.keys(PROMPTS) as PromptVersionId[]).filter((v) => inSplit.some((j) => cache.get(args.model, j, v)));

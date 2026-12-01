@@ -1,17 +1,27 @@
 /**
  * Is heldout2 big enough to score? Checks the minimums fixed in VALIDATION_PLAN.md on 2026-11-29.
  *
- * Usage: npm run status -- [--labels data/labels] [--excerpts data/excerpts]
+ * Usage: npm run status -- [--labels data/labels] [--excerpts data/excerpts] [--freeze]
+ *
+ * --freeze writes eval/heldout2-jobs.txt once the minimums are met: the exact jobs heldout2 is
+ * scored on, so a later collection cannot change the set. It refuses to overwrite the list.
  *
  * Reads only labels and which jobs have a frozen excerpt; never model answers, so looking at it
  * cannot leak anything about the result. A job counts toward the minimums only once its excerpt
  * exists, because a job whose log expired before it was fetched cannot be scored.
  */
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import type { Label } from "../baseline/rules.js";
 import { excerptFile, readLabels } from "../collect/excerpts.js";
 import type { LabelledJob } from "../collect/labels.js";
-import { SPLITS, splitOf, type Split } from "./metrics.js";
+import { HELDOUT2_FILE, jobKey, jobsInSplit, loadHeldout2, SPLITS, splitOf, type Split } from "./metrics.js";
+
+/** The text of the frozen heldout2 list: ids only, sorted, with a header saying what it is. */
+export function freezeList(jobs: LabelledJob[], date = new Date().toISOString().slice(0, 10)): string {
+  const keys = [...new Set(jobs.map(jobKey))].sort();
+  return `# heldout2 jobs (repo#runId#jobId), frozen ${date} before scoring; see VALIDATION_PLAN.md\n` +
+    `# ${keys.length} jobs. Do not edit: the second and last Gate 1 test is scored on exactly these.\n${keys.join("\n")}\n`;
+}
 
 /** Fixed before collecting (VALIDATION_PLAN.md, "Second and last test"). */
 export const HELDOUT2_MIN = { jobs: 300, runs: 100, perLabel: 60 } as const;
@@ -65,7 +75,20 @@ if (/eval[\\/]status\.ts$/.test(process.argv[1] ?? "")) {
   const get = (flag: string) => { const i = argv.indexOf(flag); return i === -1 ? undefined : argv[i + 1]; };
   const labelsDir = get("--labels") ?? "data/labels";
   const excerptsDir = get("--excerpts") ?? "data/excerpts";
-  const status = splitStatus(readLabels(labelsDir), (j) => existsSync(excerptFile(excerptsDir, j)));
+  const hasExcerpt = (j: LabelledJob) => existsSync(excerptFile(excerptsDir, j));
+  const all = readLabels(labelsDir);
+  if (argv.includes("--freeze")) {
+    if (existsSync(HELDOUT2_FILE)) throw new Error(`${HELDOUT2_FILE} already exists: heldout2 is frozen once`);
+    const s = splitStatus(all, hasExcerpt);
+    const gap = missing(s.heldout2.scorable);
+    if (gap.length) throw new Error(`heldout2 cannot be frozen yet: needs ${gap.join(", ")}`);
+    writeFileSync(HELDOUT2_FILE, freezeList(all.filter((j) => splitOf(j.repo, j.runId) === "heldout2" && hasExcerpt(j))));
+    console.log(`froze ${s.heldout2.scorable.jobs} heldout2 jobs in ${HELDOUT2_FILE}\n`);
+  }
+  const frozen = loadHeldout2();
+  const labels = frozen ? jobsInSplit(all, "heldout2", frozen).concat(all.filter((j) => splitOf(j.repo, j.runId) !== "heldout2")) : all;
+  if (frozen) console.log(`heldout2 is frozen (${HELDOUT2_FILE}, ${frozen.size} jobs); ${all.length - labels.length} labelled jobs outside it (log gone, or collected later) are not counted\n`);
+  const status = splitStatus(labels, hasExcerpt);
   for (const split of SPLITS) {
     const s = status[split];
     console.log(`${split.padEnd(9)} labelled ${fmt(s.labelled)}   with excerpt ${fmt(s.scorable)}`);

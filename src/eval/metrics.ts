@@ -32,6 +32,27 @@ export function splitOf(repo: string, runId: number, firstRound: Set<string> = (
   return byte % 3 === 0 ? "heldout" : "dev";
 }
 
+/**
+ * The heldout2 jobs, frozen before scoring: "repo#runId#jobId", one per line. Without the list,
+ * heldout2 would grow with every later collection; with it, the scored set cannot change.
+ */
+export const HELDOUT2_FILE = "eval/heldout2-jobs.txt";
+
+export const jobKey = (j: { repo: string; runId: number; jobId: number }) => `${j.repo}#${j.runId}#${j.jobId}`;
+
+/** The frozen heldout2 job keys, or null when the list has not been written yet. */
+export function loadHeldout2(file = HELDOUT2_FILE): Set<string> | null {
+  if (!existsSync(file)) return null;
+  return new Set(readFileSync(file, "utf8").split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#")));
+}
+
+/** The jobs of one split; heldout2 is limited to the frozen list once it exists. */
+export function jobsInSplit<J extends { repo: string; runId: number; jobId: number }>(
+  jobs: J[], split: Split, frozen: Set<string> | null = loadHeldout2(), firstRound?: Set<string>,
+): J[] {
+  return jobs.filter((j) => splitOf(j.repo, j.runId, firstRound) === split && (split !== "heldout2" || !frozen || frozen.has(jobKey(j))));
+}
+
 /** Parse --split; any held-out split needs --heldout-once, because it is scored once. */
 export function parseSplit(argv: string[], value: string | undefined): Split {
   const split = (value ?? "dev") as Split;

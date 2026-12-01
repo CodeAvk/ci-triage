@@ -45,3 +45,20 @@ Excluded in the first pass, per repository: approval waits were the largest grou
 - **Some "real" labels are knock-on failures.** In next.js, "Wait for preview tarball" failed three times because the native build it waits for failed. These are real for the run, but not separate bugs.
 - **Labels are noisy.** One re-run misses some flaky failures, and a failure that repeats can be an outage that lasted through both attempts.
 - **Gate 0 is not met yet:** 4 repositories of the 5 required, GitHub's terms for storing logs are unchecked, and the Gemini limits are unrecorded.
+
+## Second collection: heldout2 (runs of 2026-11-19 to 2026-11-27)
+
+Collected on 2026-11-30 by the unchanged collector, for the second and last Gate 1 test (`VALIDATION_PLAN.md`). Every run here is outside the first collection, so it is in heldout2. Counts are of jobs whose trimmed excerpt was saved (5 more labelled jobs had their logs deleted before they could be fetched):
+
+| Repository | Flaky | Real | Runs with labels |
+|---|---|---|---|
+| microsoft/vscode | 90 | 15 | 96 |
+| nodejs/node | 23 | 11 | 34 |
+| python/cpython | 47 | 2 | 29 |
+| pytorch/pytorch | 2 | 24 | 15 |
+| vercel/next.js | 266 | 179 | 250 |
+| **Total** | **428** | **231** | **424** |
+
+- **pytorch covers one day only.** Its collection finished 2026-11-19 and then stopped on a network error; it was not retried, since the minimums were already met.
+- **next.js dominates** with 445 of 659 jobs, so the overall score leans on it; results are also reported per repository.
+- **The set is frozen.** The job ids are in `eval/heldout2-jobs.txt` (written by `npm run status -- --freeze` on 2026-12-01). Classify and evaluate use exactly that list, so later collections cannot change what is scored.

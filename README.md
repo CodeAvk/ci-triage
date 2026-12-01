@@ -50,9 +50,12 @@ The first held-out run was a tie, so one more test runs on runs collected after 
 
 ```
 npm run status                        # label counts per split, and what heldout2 still needs before it may be scored
+npm run status -- --freeze            # once the minimums are met: write eval/heldout2-jobs.txt (once only)
 ```
 
 `status` reads only labels and which excerpts exist, never model answers.
+
+heldout2 was frozen on 2026-12-01 at 659 jobs from 424 runs (428 flaky, 231 real), listed by id in `eval/heldout2-jobs.txt`. Classify and evaluate use exactly these jobs, so a later collection cannot change the scored set. It has not been scored yet.
 
 ## Documents
 

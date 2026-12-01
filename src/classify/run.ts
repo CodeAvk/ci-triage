@@ -8,7 +8,7 @@
  * Needs GEMINI_API_KEY. Only excerpts of public CI logs are sent.
  */
 import { readExcerpts } from "../collect/excerpts.js";
-import { parseSplit, splitOf, type Split } from "../eval/metrics.js";
+import { jobsInSplit, parseSplit, type Split } from "../eval/metrics.js";
 import { DEFAULT_DAILY_CAP, DEFAULT_MODEL, generateJson, loadGeminiKey, UsageCounter } from "../gemini/client.js";
 import { classifyJobs, PROMPT_VERSION, PROMPTS, ResultCache, type Generate, type PromptVersionId } from "./gemini.js";
 
@@ -38,7 +38,7 @@ export const cacheFile = (model: string) => `data/gemini/results-${model}.json`;
 if (/classify[\\/]run\.ts$/.test(process.argv[1] ?? "")) {
   (async () => {
     const args = parseClassifyArgs(process.argv.slice(2));
-    const jobs = readExcerpts(args.excerpts).filter((j) => splitOf(j.repo, j.runId) === args.split);
+    const jobs = jobsInSplit(readExcerpts(args.excerpts), args.split);
     const usage = new UsageCounter(`data/usage/generate-${args.model}.json`, args.cap);
     const cache = new ResultCache(cacheFile(args.model));
     const apiKey = loadGeminiKey();
