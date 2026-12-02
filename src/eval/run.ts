@@ -7,6 +7,7 @@
  * Prints overall and per-repository scores for "always real", the keyword rules and, when
  * `npm run classify` has answered jobs of this split, Gemini. All methods are scored on the same
  * jobs: if Gemini has answered only some, every method is scored on that subset and the line says so.
+ * When Gemini has answered every job of the split, it also prints the Gate 1 verdict (src/eval/gate.ts).
  * Writes the report to data/eval/<split>-report.json.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -15,6 +16,7 @@ import { cacheFile } from "../classify/run.js";
 import { PROMPTS, ResultCache, toDecision, type PromptVersionId } from "../classify/gemini.js";
 import { readExcerpts, type JobExcerpt } from "../collect/excerpts.js";
 import { DEFAULT_MODEL } from "../gemini/client.js";
+import { formatVerdict, gateVerdict } from "./gate.js";
 import { bootstrapDiff, jobsInSplit, parseSplit, score, type Scores, type Split } from "./metrics.js";
 
 export interface EvalArgs {
@@ -93,11 +95,18 @@ if (/eval[\\/]run\.ts$/.test(process.argv[1] ?? "")) {
     const byRun = new Map<string, number[]>();
     jobs.forEach((j, i) => byRun.set(`${j.repo}#${j.runId}`, [...(byRun.get(`${j.repo}#${j.runId}`) ?? []), i]));
     const pairs = (name: string) => report[name]!.decisions.map((d): [Label, Label] => [d.label, d.predicted]);
-    for (const name of Object.keys(report).filter((n) => n.startsWith("gemini"))) {
+    const complete = jobs.length === inSplit.length;
+    for (const v of versions) {
+      const name = `gemini (${args.model}, ${v})`;
       const b = bootstrapDiff(pairs("keyword rules"), pairs(name), [...byRun.values()]);
       console.log(`${name} minus keyword rules, macro-F1, 95% bootstrap interval over ${byRun.size} runs: ` +
         `[${f(b.low)}, ${f(b.high)}]; share of resamples with a lead of 0.10 or more: ${f(b.atLeastMargin)}`);
+      // Only a full split gives a verdict; on a part of it the numbers are a progress check, not the gate.
+      if (!complete) continue;
+      const verified = jobs.filter((j) => toDecision(cache.get(args.model, j, v)!, j).verified).length / jobs.length;
+      console.log(formatVerdict(`${name} on ${args.split}`, gateVerdict(report[name]!.overall, report["keyword rules"]!.overall, verified, b.low)));
     }
+    if (!complete && versions.length) console.log(`No Gate 1 verdict: Gemini has answered ${jobs.length} of ${inSplit.length} ${args.split} jobs.`);
     if (args.showErrors > 0) {
       for (const name of Object.keys(methods).filter((n) => n !== "always real")) {
         const wrong = report[name]!.decisions.filter((d) => d.label !== d.predicted);

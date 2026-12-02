@@ -34,4 +34,5 @@ Status as of 2026-11-28: **Gate 1 not passed.** On the held-out split Gemini pro
 - [x] Owner decision (2026-11-29): one more test on new data. heldout2 split and its rules fixed before collecting (`VALIDATION_PLAN.md`); first-round runs frozen in `eval/round1-runs.txt`.
 - [x] `npm run status` (2026-11-30): checks heldout2 against the fixed minimums from label counts only.
 - [x] Collect heldout2: at least 300 jobs, 100 runs, 60 per label, from 2026-11-19 onward, 5 repos. Frozen 2026-12-01 in `eval/heldout2-jobs.txt`: 659 jobs, 424 runs, 428 flaky, 231 real (`docs/DATA.md`).
+- [x] Gate 1 conditions as code (2026-12-02): `src/eval/gate.ts`; evaluate prints the verdict once Gemini has answered every job of the split. Checked against the first held-out result (not passed).
 - [ ] Score heldout2 once. If it does not pass, drop the AI step; no third test.

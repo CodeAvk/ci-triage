@@ -30,7 +30,7 @@ The first held-out run (2026-11-28) was a tie and too small to decide (see the l
 - **Data.** Every run not listed in `eval/round1-runs.txt` (the 129 runs of the first collection) is in `heldout2`. New runs come from days after the first window (2026-11-19 onward), from vercel/next.js, pytorch/pytorch, microsoft/vscode, nodejs/node and python/cpython, labelled and trimmed by the unchanged collector and trimmer.
 - **Size.** Collect until heldout2 has at least 300 jobs from at least 100 runs, with at least 60 of each label, or until the window runs out. Only label counts are looked at before scoring, never model answers.
 - **Frozen.** Prompt v3, `gemini-2.5-flash-lite`, 15 jobs per request, the trimmer and the keyword rules as of commit e2fa3c5. No change to any of them until heldout2 is scored.
-- **Scored once**, with `--split heldout2 --heldout-once`, for all methods on the same jobs.
+- **Scored once**, with `--split heldout2 --heldout-once`, for all methods on the same jobs. The four pass conditions below are coded in `src/eval/gate.ts` (2026-12-02, before scoring), and evaluate prints the verdict.
 - **Pass** when, against the keyword rules: macro-F1 is at least 10 points higher, flaky precision is no lower, at least 95% of quoted lines are found, and the lower end of the 95% bootstrap interval over runs for the macro-F1 difference is above 0. (On the first held-out run Gemini also missed the flaky-precision condition: 0.714 vs 0.818.)
 - **If it does not pass**, the AI step is dropped and the project ships as the dataset, the trimmer and the keyword baseline. There is no third test.
 

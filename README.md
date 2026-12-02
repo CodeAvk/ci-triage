@@ -57,6 +57,8 @@ npm run status -- --freeze            # once the minimums are met: write eval/he
 
 heldout2 was frozen on 2026-12-01 at 659 jobs from 424 runs (428 flaky, 231 real), listed by id in `eval/heldout2-jobs.txt`. Classify and evaluate use exactly these jobs, so a later collection cannot change the scored set. It has not been scored yet.
 
+The pass conditions are written as code in `src/eval/gate.ts`, before the result is known. Once Gemini has answered every heldout2 job, `npm run evaluate -- --split heldout2 --heldout-once` prints each condition as pass or fail and one verdict. On a partly answered split it prints no verdict.
+
 ## Documents
 
 - [PRODUCT_RESEARCH.md](PRODUCT_RESEARCH.md): the idea, how labels are obtained, prior research, competitors, the free-tier terms and risks
