@@ -74,6 +74,10 @@ The AI step has to beat both on held-out jobs, mainly on the cases the rules can
 
 **Gate 1 result (2026-11-28): not passed.** On the 75 held-out jobs, Gemini 2.5 Flash-Lite with the frozen prompt v3 tied the keyword rules at macro-F1 0.659 (bar: +10 points). Its cited lines were verified 97.3% of the time. A bootstrap over the 38 held-out runs gives a 95% interval of −0.16 to +0.16 for the difference, so the sample cannot show a gain or rule one out. By the rule above, the AI step has not earned its place on current evidence. What follows is the owner's decision: narrow the product to the dataset and the deterministic extractor and drop the AI step, or collect more labelled runs and test once more on a new, larger held-out split. Details in `docs/GEMINI.md`.
 
+**Final Gate 1 result (2026-12-03): not passed, and the AI step is dropped.** The owner chose one more test (2026-11-29), with its rules fixed before any new data was collected and no third test allowed. On heldout2 (659 jobs from 424 runs in 5 repositories), Gemini scored macro-F1 0.496 against the keyword rules' 0.472. Its lead was +0.024, with a bootstrap 95% interval of −0.027 to +0.053, against a bar of +0.10. Its flaky precision was higher (0.913 vs 0.838), but only 86.2% of its citations were verified (bar 95%). A lenient re-check of the citations after the result raises the lead to +0.080 and verification to 94.8%, still under both bars.
+
+**Why the AI step was rejected:** it does not beat the simpler non-AI baseline by the margin set in advance. On new data the gain is between nothing and about 8 points of macro-F1. Per the workspace rule, AI that adds no measurable value is not kept. What remains is the measured negative result, the labelled dataset of re-run outcomes, the deterministic log trimmer and the keyword baseline.
+
 ## Gemini free tier (checked 2026-11-19)
 
 The docs moved from ai.google.dev to aistudio.google.com/docs (301 redirects).

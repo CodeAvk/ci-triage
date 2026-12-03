@@ -1,6 +1,6 @@
 # PLAN.md
 
-Status as of 2026-11-28: **Gate 1 not passed.** On the held-out split Gemini prompt v3 ties the keyword rules at macro-F1 0.659 (bar +10 points); citations verified 97.3%. Its +12.4 lead on dev did not carry over, and 75 held-out jobs are too few to separate the two (bootstrap 95% interval −0.16 to +0.16). See `docs/GEMINI.md`. Owner decision (2026-11-29): one more test, on a new held-out split (heldout2) collected from later days, with the rules fixed in advance in `VALIDATION_PLAN.md`.
+Status as of 2026-12-03: **Gate 1 not passed on the second and last test; the AI step is dropped.** heldout2 (659 jobs, 424 runs): Gemini v3 macro-F1 0.496 vs keyword rules 0.472 (bar +10 points). Bootstrap 95% interval of the lead −0.027 to +0.053; flaky precision 0.913 vs 0.838; citations verified 86.2% (bar 95%). The first held-out run (2026-11-28) was a tie at 0.659. See `docs/GEMINI.md`. As fixed in `VALIDATION_PLAN.md`, there is no third test. The project narrows to the dataset, the log trimmer and the keyword baseline. Gate 3 (an AI MVP) will not be built.
 
 ## Phases
 1. **Research**: done (2026-11-19). See `PRODUCT_RESEARCH.md`.
@@ -35,4 +35,5 @@ Status as of 2026-11-28: **Gate 1 not passed.** On the held-out split Gemini pro
 - [x] `npm run status` (2026-11-30): checks heldout2 against the fixed minimums from label counts only.
 - [x] Collect heldout2: at least 300 jobs, 100 runs, 60 per label, from 2026-11-19 onward, 5 repos. Frozen 2026-12-01 in `eval/heldout2-jobs.txt`: 659 jobs, 424 runs, 428 flaky, 231 real (`docs/DATA.md`).
 - [x] Gate 1 conditions as code (2026-12-02): `src/eval/gate.ts`; evaluate prints the verdict once Gemini has answered every job of the split. Checked against the first held-out result (not passed).
-- [ ] Score heldout2 once. If it does not pass, drop the AI step; no third test.
+- [x] Score heldout2 once (2026-12-03): Gemini 0.496 vs rules 0.472, citations 86.2%; Gate 1 not passed. AI step dropped; no third test.
+- [ ] Narrow the repo to what remains: the dataset tools, trimmer and keyword baseline as the product path. Keep the Gemini code and evaluation only as the reproducible record of the negative result.

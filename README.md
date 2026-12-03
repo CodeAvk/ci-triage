@@ -4,7 +4,7 @@
 
 A planned tool that reads a failed GitHub Actions job, decides whether the failure is **flaky** (a re-run would pass) or **real**, and quotes the log lines that support the decision, checked to exist. It is measured against simple non-AI baselines on public jobs labelled by GitHub re-runs, and the AI step is kept only if it wins.
 
-> **Status: Gate 1 not passed.** On the held-out split, Gemini (prompt v3) ties the keyword rules at macro-F1 0.659; the gate asks for a 10-point lead. Its +12.4 lead on the dev split, where the prompt was tuned, did not carry over, and 75 held-out jobs are too few to separate the two methods. The AI step has not earned its place yet. This is a portfolio project; demand has not been validated.
+> **Status: Gate 1 not passed; the AI step is dropped.** The second and last held-out test (heldout2, 659 jobs from 424 runs, rules fixed in advance) gave Gemini (prompt v3) macro-F1 0.496 against the keyword rules' 0.472. The gate needs a 10-point lead, and the 95% bootstrap interval of the lead is −0.027 to +0.053. Gemini was more precise when calling a job flaky (0.913 vs 0.838), but only 86.2% of its citations were verified (bar 95%). The first held-out run was a tie (0.659 each). Details in [docs/GEMINI.md](docs/GEMINI.md). What remains is the dataset, the log trimmer, the keyword baseline and this measured negative result. This is a portfolio project; demand has not been validated.
 
 ## Collect labelled jobs
 
@@ -55,7 +55,7 @@ npm run status -- --freeze            # once the minimums are met: write eval/he
 
 `status` reads only labels and which excerpts exist, never model answers.
 
-heldout2 was frozen on 2026-12-01 at 659 jobs from 424 runs (428 flaky, 231 real), listed by id in `eval/heldout2-jobs.txt`. Classify and evaluate use exactly these jobs, so a later collection cannot change the scored set. It has not been scored yet.
+heldout2 was frozen on 2026-12-01 at 659 jobs from 424 runs (428 flaky, 231 real), listed by id in `eval/heldout2-jobs.txt`. Classify and evaluate use exactly these jobs, so a later collection cannot change the scored set. It was scored once on 2026-12-03: not passed (see the status above).
 
 The pass conditions are written as code in `src/eval/gate.ts`, before the result is known. Once Gemini has answered every heldout2 job, `npm run evaluate -- --split heldout2 --heldout-once` prints each condition as pass or fail and one verdict. On a partly answered split it prints no verdict.
 

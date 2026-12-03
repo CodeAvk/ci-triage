@@ -1,4 +1,4 @@
-# Gemini classifier (Gate 1, dev split)
+# Gemini classifier (Gate 1)
 
 `src/classify/gemini.ts` sends trimmed excerpts (`docs/TRIM.md`) to Gemini, several jobs per request, and asks for each job: flaky or real, a category, the line numbers that support the decision, and a one-sentence reason. Only information known when a job fails is sent: repository, workflow, job name, failing step and the excerpt. The label and the re-run outcome never are.
 
@@ -97,3 +97,37 @@ What held-out shows about the mistakes:
 - 4 next.js build jobs failed with the same `tracing-napi` command error and passed on re-run; Gemini called all four a build error. Like the `create-next-app` shards on dev, they only look flaky when seen together.
 
 The held-out split is now spent: it will not be used to tune anything. Any further claim needs new data with a new held-out split.
+
+## heldout2: second and last test (2026-12-03)
+
+Rules fixed on 2026-11-29 (`VALIDATION_PLAN.md`), set frozen on 2026-12-01 (`eval/heldout2-jobs.txt`), pass conditions coded on 2026-12-02 (`src/eval/gate.ts`). Prompt v3, `gemini-2.5-flash-lite`, 15 jobs per request, trimmer and keyword rules unchanged since e2fa3c5. 659 jobs (428 flaky, 231 real) from 424 runs, answered in 44 requests over three days of free quota (2026-11-30 to 12-03). Scored once.
+
+| Method | Accuracy | Macro-F1 | Flaky precision | Flaky recall | Citations verified |
+|---|---|---|---|---|---|
+| Always real | 0.351 | 0.260 | – | 0.000 | – |
+| Keyword rules | 0.484 | 0.472 | 0.838 | 0.255 | – |
+| Gemini, prompt v3 | **0.508** | **0.496** | **0.913** | **0.269** | 86.2% |
+
+Per repository, macro-F1 (Gemini vs rules): vercel/next.js 0.485 vs 0.405 (445 jobs); microsoft/vscode 0.314 vs 0.455 (105); python/cpython 0.472 vs 0.375 (49); nodejs/node 0.523 vs 0.617 (34); pytorch/pytorch 0.480 vs 0.729 (26).
+
+**Verdict: Gate 1 is not passed, and this was the last test.**
+
+| Condition | Result |
+|---|---|
+| Macro-F1 at least 0.10 above the keyword rules | fail: +0.024 |
+| Flaky precision no lower than the keyword rules | pass: 0.913 vs 0.838 |
+| At least 95% of quoted lines found in the log | fail: 86.2% |
+| Lower end of the bootstrap 95% interval of the lead above 0 | fail: −0.027 (interval −0.027 to +0.053 over 424 runs) |
+
+This time the sample is large enough to decide. Across 424 runs the interval is narrow, and none of the 5,000 resamples shows a 10-point lead. Gemini is slightly better than the rules at best: more precise when it calls a job flaky, but it finds about as few flakes.
+
+**Why citations fell from 97% to 86%.** 91 answers failed the evidence check. In 60 of them every citation was rejected as another job's line or as malformed, in 30 the cited line numbers are not in the excerpt, and 1 mixed both. 34 of the 91 are vscode jobs. Reading them shows a format slip: the model wrote `"J1-L1790: locator.waitFor: Timeout 30000ms exceeded."` instead of `"J1-L1790"`. The line was right, but the frozen parser only accepts the tag. Those answers became "unsure" and were scored as real.
+
+**Would a lenient parser have changed the verdict? No.** As a diagnostic after the result, and not part of the gate, citations of the form `J<k>-L<n>: <text>` were accepted when every cited line is in the excerpt. That rescues 57 answers. Gemini then scores macro-F1 0.552 (+0.080 over the rules), flaky precision 0.925, citations verified 94.8%, and a bootstrap interval of +0.031 to +0.125. That still misses the 10-point bar and the 95% citation bar. A fixed parser would show a real but small gain, not the gain the gate asked for.
+
+What the two held-out tests show together:
+- Prompt v3's dev lead (+12.4) was an overestimate. Dev was used to write v2 and v3, and on new runs the lead is 0 to 8 points.
+- The keyword rules vary as much as Gemini does between samples (0.531 dev, 0.659 held-out, 0.472 heldout2), because the label mix differs by repository and by week.
+- Gemini's one consistent strength is flaky precision on new data (0.913 here). Calling a real bug flaky is the costly mistake, but it does not find more flakes.
+
+By the rule fixed in advance, the AI step is dropped. The project continues as the labelled dataset, the log trimmer and the keyword baseline, with this evaluation kept as the record.
