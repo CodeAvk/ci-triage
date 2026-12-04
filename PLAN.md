@@ -36,4 +36,4 @@ Status as of 2026-12-03: **Gate 1 not passed on the second and last test; the AI
 - [x] Collect heldout2: at least 300 jobs, 100 runs, 60 per label, from 2026-11-19 onward, 5 repos. Frozen 2026-12-01 in `eval/heldout2-jobs.txt`: 659 jobs, 424 runs, 428 flaky, 231 real (`docs/DATA.md`).
 - [x] Gate 1 conditions as code (2026-12-02): `src/eval/gate.ts`; evaluate prints the verdict once Gemini has answered every job of the split. Checked against the first held-out result (not passed).
 - [x] Score heldout2 once (2026-12-03): Gemini 0.496 vs rules 0.472, citations 86.2%; Gate 1 not passed. AI step dropped; no third test.
-- [ ] Narrow the repo to what remains: the dataset tools, trimmer and keyword baseline as the product path. Keep the Gemini code and evaluation only as the reproducible record of the negative result.
+- [x] Narrow the repo to what remains (2026-12-04): README leads with the question and the negative result; collector, trimmer and keyword baseline are the product path; the Gemini code stays only as the reproducible record, and `classify` refuses the spent held-out splits.

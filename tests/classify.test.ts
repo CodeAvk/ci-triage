@@ -213,6 +213,9 @@ describe("classify arguments", () => {
     expect(parseClassifyArgs(["--prompt", "v1"]).prompt).toBe("v1");
     expect(() => parseClassifyArgs(["--prompt", "v9"])).toThrow(/prompt/);
     expect(() => parseClassifyArgs(["--split", "heldout"])).toThrow(/once/);
+    // Gate 1 is decided: no new answers on a spent split, even when confirmed.
+    expect(() => parseClassifyArgs(["--split", "heldout", "--heldout-once"])).toThrow(/2026-11-28 and is spent/);
+    expect(() => parseClassifyArgs(["--split", "heldout2", "--heldout-once"])).toThrow(/2026-12-03 and is spent/);
     expect(() => parseClassifyArgs(["--batch", "50"])).toThrow(/batch/);
     expect(() => parseClassifyArgs(["--cap", "100"])).toThrow(/cap/);
   });

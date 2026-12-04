@@ -2,7 +2,7 @@
   "name": "ci-triage",
   "version": "0.1.0",
   "private": true,
-  "description": "Classify failed GitHub Actions jobs as flaky or real, with verified log evidence.",
+  "description": "Labelled flaky-vs-real GitHub Actions failures, a log trimmer, a keyword baseline, and a measured test of whether Gemini beats it (it did not).",
   "type": "module",
   "engines": {
     "node": ">=22"

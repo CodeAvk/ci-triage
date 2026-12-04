@@ -53,6 +53,13 @@ export function jobsInSplit<J extends { repo: string; runId: number; jobId: numb
   return jobs.filter((j) => splitOf(j.repo, j.runId, firstRound) === split && (split !== "heldout2" || !frozen || frozen.has(jobKey(j))));
 }
 
+/**
+ * Held-out splits already scored, with the date. Gate 1 is decided (not passed, 2026-12-03), so no
+ * new model answers may be gathered on them: that would only be tuning against the test. Scoring the
+ * cached answers again (npm run evaluate) stays allowed, to reproduce the published numbers.
+ */
+export const SPENT_SPLITS: Readonly<Record<Exclude<Split, "dev">, string>> = { heldout: "2026-11-28", heldout2: "2026-12-03" };
+
 /** Parse --split; any held-out split needs --heldout-once, because it is scored once. */
 export function parseSplit(argv: string[], value: string | undefined): Split {
   const split = (value ?? "dev") as Split;

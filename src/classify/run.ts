@@ -1,6 +1,10 @@
 /**
  * Ask Gemini about the jobs of one split, within the daily request cap.
  *
+ * Kept as the record of the Gate 1 experiment, which the AI step did not pass (docs/GEMINI.md).
+ * Both held-out splits are spent, so only dev can be classified; evaluate still reproduces the
+ * held-out results from the cached answers.
+ *
  * Usage: npm run classify -- [--split dev] [--model gemini-2.5-flash-lite] [--prompt v3] [--batch 10] [--cap 15]
  *
  * Cached jobs cost nothing; a run that hits the cap or a temporary API error stops cleanly, and the
@@ -8,7 +12,7 @@
  * Needs GEMINI_API_KEY. Only excerpts of public CI logs are sent.
  */
 import { readExcerpts } from "../collect/excerpts.js";
-import { jobsInSplit, parseSplit, type Split } from "../eval/metrics.js";
+import { jobsInSplit, parseSplit, SPENT_SPLITS, type Split } from "../eval/metrics.js";
 import { DEFAULT_DAILY_CAP, DEFAULT_MODEL, generateJson, loadGeminiKey, UsageCounter } from "../gemini/client.js";
 import { classifyJobs, PROMPT_VERSION, PROMPTS, ResultCache, type Generate, type PromptVersionId } from "./gemini.js";
 
@@ -24,6 +28,9 @@ export interface ClassifyArgs {
 export function parseClassifyArgs(argv: string[]): ClassifyArgs {
   const get = (flag: string) => { const i = argv.indexOf(flag); return i === -1 ? undefined : argv[i + 1]; };
   const split = parseSplit(argv, get("--split"));
+  if (split !== "dev") {
+    throw new Error(`the ${split} split was scored on ${SPENT_SPLITS[split]} and is spent: Gate 1 is decided, so new answers are gathered on dev only`);
+  }
   const batch = Number(get("--batch") ?? "10");
   const cap = Number(get("--cap") ?? String(DEFAULT_DAILY_CAP));
   if (!Number.isInteger(batch) || batch < 1 || batch > 25) throw new Error(`--batch must be 1..25: ${batch}`);
