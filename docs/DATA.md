@@ -44,7 +44,7 @@ Excluded in the first pass, per repository: approval waits were the largest grou
 - **Labels cluster.** One next.js run gave 12 labels. Jobs from the same run are not independent, so splits are by run, never by job.
 - **Some "real" labels are knock-on failures.** In next.js, "Wait for preview tarball" failed three times because the native build it waits for failed. These are real for the run, but not separate bugs.
 - **Labels are noisy.** One re-run misses some flaky failures, and a failure that repeats can be an outage that lasted through both attempts.
-- **Gate 0 is not met yet:** 4 repositories of the 5 required, GitHub's terms for storing logs are unchecked, and the Gemini limits are unrecorded.
+- **Gate 0 is not met yet:** 4 repositories of the 5 required, GitHub's terms for storing logs are unchecked, and the Gemini limits are unrecorded. *(Status at the first collection. Later met: python/cpython added 2026-11-30, Gemini limits measured 2026-11-24, GitHub terms read 2026-12-05; see `VALIDATION_PLAN.md`.)*
 
 ## Second collection: heldout2 (runs of 2026-11-19 to 2026-11-27)
 

@@ -19,9 +19,9 @@ Status as of 2026-12-03: **Gate 1 not passed on the second and last test; the AI
 ## Next actions
 - [x] Language: TypeScript, Node 22 (2026-11-20; same setup as rag-gate).
 - [x] GitHub repo `CodeAvk/ci-triage` created by the owner (2026-11-19).
-- [ ] Check GitHub's terms for storing public Actions logs.
+- [x] Check GitHub's terms for storing public Actions logs (2026-12-05): research use of public, non-personal information is allowed; there is no licence to republish logs off GitHub; logs are kept at most 90 days. The repo commits ids only (`PRODUCT_RESEARCH.md`).
 - [x] Label collector over date windows and repos, with exclusion counts (2026-11-20): window splitting past the 1,000-run cap, request budget, clean stop; first sample 273 labelled jobs.
-- [ ] Add a fifth repository and a longer window, holding out whole repositories for evaluation.
+- [x] Add a fifth repository and a longer window (2026-11-30): python/cpython and runs to 2026-11-27, used as heldout2. Whole-repository hold-out was not done; heldout2 was split by time instead.
 - [x] CI on every push: typecheck, tests, audit (2026-11-21).
 - [x] Log trimmer: cut a job log to the failing window deterministically (2026-11-21). Cause kept in 11 of 12 reviewed logs; the 12th has none.
 - [x] Frozen excerpts for all 273 labelled jobs; split by run (2026-11-23).
